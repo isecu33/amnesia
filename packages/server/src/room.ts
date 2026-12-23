@@ -1,5 +1,7 @@
 /** Sala Colyseus `totem_room` — adaptador fino sobre GameSession (docs/02 §4.2). */
 import { Room, type Client } from '@colyseus/core';
+import { z } from 'zod';
+import { JOIN_LIMITS, JOIN_REJECT_DELAY_MS } from '@totem/core';
 import {
   PROTOCOL_VERSION,
   RATE_LIMITS,
@@ -11,6 +13,12 @@ import {
 import { GameSession, type ReplayFile, type Sink } from './session.js';
 import { makeRoomCode } from './codes.js';
 import { realClock, type Clock } from './clock.js';
+
+// Las claves desconocidas (avatar, code) se ignoran a propósito.
+const JoinOptionsSchema = z.object({
+  name: z.string().min(JOIN_LIMITS.nameMin).max(JOIN_LIMITS.nameMax).optional(),
+  token: z.string().min(JOIN_LIMITS.tokenMin).max(JOIN_LIMITS.tokenMax).optional(),
+});
 
 interface Conn {
   client: Client;
@@ -214,10 +222,10 @@ export class TotemRoom extends Room {
     if (options.token) {
       // El asiento se busca ANTES de reconectar: la conexión tiene que estar
       // registrada cuando la sesión mande el snapshot, o el `view` se pierde.
-      const playerId = this.session.seatByToken(options.token);
+      const playerId = this.session.seatByToken(token);
       if (playerId) {
-        this.attach(client, playerId, options.token);
-        this.session.reconnect(options.token);
+        this.attach(client, playerId, token);
+        this.session.reconnect(token);
         return;
       }
     }
