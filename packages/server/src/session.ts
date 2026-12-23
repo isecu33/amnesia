@@ -441,6 +441,12 @@ export class GameSession {
       this.removeSeat(playerId);
       return;
     }
+    this.armGrace(playerId);
+  }
+
+  /** Cuenta atrás de reconexión: al vencer sin vuelta, el asiento pasa a bot. */
+  private armGrace(playerId: string): void {
+    if (!this.state) return;
     const graceMs = this.state.config.reconnectGraceSeconds * 1000;
     this.graceHandles.set(
       playerId,
@@ -512,7 +518,13 @@ export class GameSession {
     this.state = undefined;
     this.forcedEnd = false;
     for (const s of this.seats) s.bot?.reset();
-    return this.start();
+    const err = this.start();
+    if (err) return err;
+    // `dispose` canceló las gracias en curso: sin rearmarlas, quien se cayó antes de la
+    // revancha seguiría como humano ausente toda la partida (E16/E18).
+    for (const s of this.seats)
+      if (s.controller === 'human' && !s.connected) this.armGrace(s.playerId);
+    return undefined;
   }
 
   /** E16: si solo queda un humano jugando, se le ofrece salida. */

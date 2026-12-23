@@ -39,4 +39,18 @@ describe('el anfitrión se va en mitad de la partida', () => {
     expect(session.isHost('p1')).toBe(true);
     session.dispose();
   });
+
+  it('revancha con alguien caído: su gracia se rearma y acaba siendo bot (E16/E18)', () => {
+    const { session, clock } = setup(3);
+    session.setDisconnected('p3');
+    clock.advance(61_000);
+    session.setDisconnected('p2');
+    expect(session.resolveLastHuman('p1', 'win')).toBeUndefined();
+    expect(session.rematch()).toBeUndefined();
+    const p2 = () => session.seatList.find((s) => s.playerId === 'p2')?.controller;
+    expect(p2()).toBe('human');
+    clock.advance(61_000);
+    expect(p2()).toBe('bot');
+    session.dispose();
+  });
 });

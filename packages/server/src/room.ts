@@ -237,13 +237,7 @@ export class TotemRoom extends Room {
   override onJoin(client: Client, options: { avatar?: unknown } = {}): void {
     const parsed = JoinOptionsSchema.safeParse(options ?? {});
     if (!parsed.success) {
-      const msg = parsed.error.issues[0]?.message ?? 'opciones inválidas';
-      // Diferido: dentro de onJoin el cliente aún no tiene manejadores, y un
-      // leave() inmediato destruye su sala antes de leer `err`.
-      this.srvClock.setTimeout(() => {
-        client.send('err', { code: 'BAD_JOIN', msg });
-        client.leave();
-      }, JOIN_REJECT_DELAY_MS);
+      this.rejectJoin(client, 'BAD_JOIN', parsed.error.issues[0]?.message ?? 'opciones inválidas');
       return;
     }
     const { name, token } = parsed.data;
@@ -259,11 +253,21 @@ export class TotemRoom extends Room {
     }
     const r = this.session.addHuman(name ?? 'Invitado', safeAvatar(options.avatar));
     if ('error' in r) {
-      client.send('err', { code: r.error, msg: 'no se pudo entrar' });
-      client.leave();
+      this.rejectJoin(client, r.error, 'no se pudo entrar');
       return;
     }
     this.attach(client, r.playerId, r.token);
+  }
+
+  /**
+   * Diferido: dentro de onJoin el cliente aún no tiene manejadores, y un leave()
+   * inmediato destruye su sala antes de leer `err`.
+   */
+  private rejectJoin(client: Client, code: string, msg: string): void {
+    this.srvClock.setTimeout(() => {
+      client.send('err', { code, msg });
+      client.leave();
+    }, JOIN_REJECT_DELAY_MS);
   }
 
   private attach(client: Client, playerId: string, token: string): void {

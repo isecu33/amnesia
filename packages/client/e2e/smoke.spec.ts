@@ -9,7 +9,7 @@ test('dos pestañas crean sala, entran por código y llegan a la mesa', async ({
   const guest = await browser.newPage();
 
   await host.goto('/');
-  await host.getByRole('button', { name: /^(Jugar|Play)$/ }).click();
+  await host.getByRole('button', { name: /^(Jugar|Play)\b/ }).click();
   await host.getByRole('textbox').first().fill('Ana');
   await host.getByRole('button', { name: /Crear sala|Create room/ }).click();
 
@@ -17,7 +17,7 @@ test('dos pestañas crean sala, entran por código y llegan a la mesa', async ({
   expect(code).toHaveLength(5);
 
   await guest.goto('/');
-  await guest.getByRole('button', { name: /^(Unirse|Join)$/ }).click();
+  await guest.getByRole('button', { name: /^(Unirse|Join)\b/ }).click();
   const guestInputs = guest.getByRole('textbox');
   await guestInputs.nth(0).fill('Bea');
   await guestInputs.nth(1).fill(code);
@@ -31,8 +31,8 @@ test('dos pestañas crean sala, entran por código y llegan a la mesa', async ({
   await host.getByRole('button', { name: /Empezar partida|Start game/ }).click();
 
   // Ambos acaban en la mesa 3D con su canvas.
-  await expect(host.locator('.table3d canvas')).toBeVisible({ timeout: 20_000 });
-  await expect(guest.locator('.table3d canvas')).toBeVisible({ timeout: 20_000 });
+  await expect(host.locator('.table3d canvas[data-engine]')).toBeVisible({ timeout: 20_000 });
+  await expect(guest.locator('.table3d canvas[data-engine]')).toBeVisible({ timeout: 20_000 });
 
   // HUD diegética (#8): el estado vive en la mesa 3D, no hay capa 2D de partida.
   for (const gone of ['.scoreboard', '.status-panel', '.action-list', '.slot-bar', '.turn-timer']) {
@@ -50,17 +50,17 @@ test('dos pestañas crean sala, entran por código y llegan a la mesa', async ({
 test('el tutorial se completa sin servidor', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: /Tutorial/ }).click();
-  await expect(page.locator('.tutorial .banner')).toContainText(/1\/6/);
+  await expect(page.locator('.tutorial .step-chip')).toContainText(/1\/6/);
   await page.locator('.slots.big button').nth(0).click();
   await page.locator('.slots.big button').nth(1).click();
   await page.getByRole('button', { name: /Ver estos|Peek at/ }).click();
-  await expect(page.locator('.tutorial .banner')).toContainText(/2\/6/);
+  await expect(page.locator('.tutorial .step-chip')).toContainText(/2\/6/);
 });
 
 test('la escena de depuración de VFX dispara las secuencias', async ({ page }) => {
   await page.goto('/?scene=vfx');
-  await expect(page.locator('.vfx-debug canvas')).toBeVisible();
+  await expect(page.locator('.vfx-debug canvas[data-engine]')).toBeVisible();
   const buttons = page.locator('.vfx-debug .row button');
-  await expect(buttons).toHaveCount(10);
+  await expect(buttons).toHaveCount(17);
   await buttons.first().click();
 });

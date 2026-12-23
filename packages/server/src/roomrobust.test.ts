@@ -69,6 +69,20 @@ describe('robustez de totem_room', () => {
     await room.disconnect();
   });
 
+  it('entrar con la partida empezada avisa con GAME_ALREADY_STARTED', async () => {
+    const room = await colyseus.createRoom('totem_room', { seed: 24 });
+    const c1 = await colyseus.connectTo(room, { name: 'Ana' });
+    listen(c1);
+    c1.send('addBot', { kind: 'greedy' });
+    c1.send('startGame', {});
+    await wait(80);
+    const late = await colyseus.connectTo(room, { name: 'Bea' });
+    const b2 = listen(late);
+    await wait(200);
+    expect(b2.errors.map((e) => e.code)).toEqual(['GAME_ALREADY_STARTED']);
+    await room.disconnect();
+  });
+
   it('mensajes malformados se rechazan con error y no cambian el estado', async () => {
     const room = await colyseus.createRoom('totem_room', { seed: 23 });
     const c1 = await colyseus.connectTo(room, { name: 'Ana' });
