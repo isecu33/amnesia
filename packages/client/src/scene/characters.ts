@@ -954,7 +954,11 @@ export class Puppet {
         const face = this.local(-0.08, TABLE_HEIGHT + RIG.headHeight - 0.06, 0.3);
         tl.to(st, { lean: def.lean, headPitch: def.headPitch, duration: d * 0.4 }, 0);
         tl.to(st.hr, { ...face, duration: d * 0.4, ease: 'power2.out' }, 0);
-        tl.to(st.hr, { ...rest.hr, duration: d * 0.5, ease: 'power1.inOut' }, `+=${reduced ? 0 : 0.5}`);
+        tl.to(
+          st.hr,
+          { ...rest.hr, duration: d * 0.5, ease: 'power1.inOut' },
+          `+=${reduced ? 0 : 0.5}`,
+        );
         tl.to(st, { lean: 0, headPitch: POSES.idle.headPitch, duration: d * 0.5 }, '<');
         break;
       }
@@ -964,7 +968,11 @@ export class Puppet {
         tl.to(st, { lean: def.lean, headPitch: def.headPitch, duration: d * 0.4 }, 0);
         tl.to(st.hl, { ...this.local(-0.12, y, 0.45), duration: d * 0.4, ease: 'power2.out' }, 0);
         tl.to(st.hr, { ...this.local(0.12, y, 0.45), duration: d * 0.4, ease: 'power2.out' }, 0);
-        tl.to(st.hl, { ...rest.hl, duration: d * 0.6, ease: 'power1.inOut' }, `+=${reduced ? 0 : 0.3}`);
+        tl.to(
+          st.hl,
+          { ...rest.hl, duration: d * 0.6, ease: 'power1.inOut' },
+          `+=${reduced ? 0 : 0.3}`,
+        );
         tl.to(st.hr, { ...rest.hr, duration: d * 0.6, ease: 'power1.inOut' }, '<');
         tl.to(st, { lean: 0, headPitch: POSES.idle.headPitch, duration: d * 0.6 }, '<');
         break;
@@ -981,7 +989,11 @@ export class Puppet {
         break;
       }
       case 'startle':
-        tl.to(st, { lean: def.lean, headPitch: def.headPitch, duration: d * 0.25, ease: 'power3.out' }, 0);
+        tl.to(
+          st,
+          { lean: def.lean, headPitch: def.headPitch, duration: d * 0.25, ease: 'power3.out' },
+          0,
+        );
         tl.to(st, { bob: 0.025, duration: d * 0.2, yoyo: true, repeat: 1 }, 0);
         tl.to(st.hl, { ...up(rest.hl, 0.12), duration: d * 0.25 }, 0);
         tl.to(st.hr, { ...up(rest.hr, 0.12), duration: d * 0.25 }, 0);
@@ -998,18 +1010,32 @@ export class Puppet {
         const a = this.local(0.28, TABLE_HEIGHT + 0.7, 0.2);
         const b = this.local(0.16, TABLE_HEIGHT + 0.7, 0.2);
         tl.to(st.hl, { ...a, duration: d * 0.3, ease: 'power2.out' }, 0);
-        tl.to(st.hl, { ...b, duration: 0.15, yoyo: true, repeat: reduced ? 0 : 5, ease: 'sine.inOut' });
+        tl.to(st.hl, {
+          ...b,
+          duration: 0.15,
+          yoyo: true,
+          repeat: reduced ? 0 : 5,
+          ease: 'sine.inOut',
+        });
         tl.to(st.hl, { ...rest.hl, duration: d * 0.4 });
         break;
       }
       case 'laugh':
         tl.to(st, { lean: def.lean, headPitch: def.headPitch, duration: d * 0.2 }, 0);
-        tl.to(st, { bob: 0.025, duration: 0.12, yoyo: true, repeat: reduced ? 0 : 5, ease: 'sine.inOut' }, 0);
+        tl.to(
+          st,
+          { bob: 0.025, duration: 0.12, yoyo: true, repeat: reduced ? 0 : 5, ease: 'sine.inOut' },
+          0,
+        );
         tl.to(st, { lean: 0, bob: 0, headPitch: POSES.idle.headPitch, duration: d * 0.4 });
         break;
       case 'suspect': {
         const chin = this.local(0.08, TABLE_HEIGHT + RIG.headHeight - 0.12, 0.2);
-        tl.to(st, { lean: def.lean, headPitch: def.headPitch, headYaw: 0.25, duration: d * 0.4 }, 0);
+        tl.to(
+          st,
+          { lean: def.lean, headPitch: def.headPitch, headYaw: 0.25, duration: d * 0.4 },
+          0,
+        );
         tl.to(st.hl, { ...chin, duration: d * 0.4, ease: 'power2.out' }, 0);
         tl.to(st.hl, { ...rest.hl, duration: d * 0.4 }, `+=${reduced ? 0 : 0.6}`);
         tl.to(st, { lean: 0, headYaw: 0, headPitch: POSES.idle.headPitch, duration: d * 0.4 }, '<');
@@ -1046,7 +1072,10 @@ export class Puppet {
     if (!rig) return;
     if (reduced) return rig.update(0, true);
     const grabbing = cue.pose === 'reach' && cue.target?.kind !== 'slot';
-    if ((cue.pose === 'toss' || cue.pose === 'slap' || (cue.pose === 'reach' && !grabbing)) && rig.releaseHold())
+    if (
+      (cue.pose === 'toss' || cue.pose === 'slap' || (cue.pose === 'reach' && !grabbing)) &&
+      rig.releaseHold()
+    )
       return;
     const side = target && this.localXZ(target).x < 0 ? 'right' : 'left';
     const plan = clipPlan(cue.pose, { reduced, grabbing, side });

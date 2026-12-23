@@ -23,7 +23,10 @@ export function toggleSlotSelection(
 }
 
 /** La selección que sobrevive a una nueva vista: se suelta si ya no es elegible o no toca sustituir. */
-export function sanitizeSelection(view: PlayerView, current: number | undefined): number | undefined {
+export function sanitizeSelection(
+  view: PlayerView,
+  current: number | undefined,
+): number | undefined {
   if (current === undefined) return undefined;
   return isSelectableSlot(view, current) ? current : undefined;
 }

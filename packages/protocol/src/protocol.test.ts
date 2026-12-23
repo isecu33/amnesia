@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  C2S,
   ClientActionSchema,
   MAX_PAYLOAD_BYTES,
   DEFAULT_MAP_ID,
@@ -18,7 +19,8 @@ import {
 } from './index.js';
 
 describe('versión de protocolo', () => {
-  it('es 2 (reglas v2, mapId D-044 y chooseSpecies D-045)', () => expect(PROTOCOL_VERSION).toBe(2));
+  it('es 3 (C2S sin createRoom, joinRoom ni reconnect, D-073)', () =>
+    expect(PROTOCOL_VERSION).toBe(3));
 });
 
 describe('acciones de cliente', () => {
@@ -100,17 +102,10 @@ describe('parseC2S', () => {
     expect(parseC2S('hello', { name: 'Iker', protocolVersion: 1 }).ok).toBe(true);
     expect(parseC2S('hello', { name: '', protocolVersion: 1 }).ok).toBe(false);
     expect(parseC2S('hello', { protocolVersion: 1 }).ok).toBe(false);
-    expect(parseC2S('joinRoom', { code: 'ABCDE' }).ok).toBe(true);
-    expect(parseC2S('joinRoom', { code: 'ABC' }).ok).toBe(false);
-    expect(parseC2S('createRoom', {}).ok).toBe(true);
-    expect(parseC2S('createRoom', { config: { turnSeconds: 30 } }).ok).toBe(true);
-    expect(parseC2S('createRoom', { config: { turnSeconds: 5 } }).ok).toBe(false);
     expect(parseC2S('startGame', { bots: 2 }).ok).toBe(true);
     expect(parseC2S('startGame', { bots: 9 }).ok).toBe(false);
     expect(parseC2S('action', { a: { t: 'DRAW_DECK' } }).ok).toBe(true);
     expect(parseC2S('action', { a: { t: 'START_ROUND' } }).ok).toBe(false);
-    expect(parseC2S('reconnect', { token: 'x'.repeat(20) }).ok).toBe(true);
-    expect(parseC2S('reconnect', { token: 'x' }).ok).toBe(false);
     expect(parseC2S('emote', { id: 3 }).ok).toBe(true);
     expect(parseC2S('emote', { id: 99 }).ok).toBe(false);
     expect(parseC2S('chooseSpecies', { species: 'bear' }).ok).toBe(true);
@@ -118,6 +113,31 @@ describe('parseC2S', () => {
     expect(parseC2S('chooseSpecies', {}).ok).toBe(false);
     expect(parseC2S('addBot', { kind: 'greedy' }).ok).toBe(true);
     expect(parseC2S('addBot', { kind: 'ninja' }).ok).toBe(false);
+  });
+
+  it('ya no acepta createRoom, joinRoom ni reconnect (D-073)', () => {
+    for (const k of ['createRoom', 'joinRoom', 'reconnect']) {
+      const r = parseC2S(k as 'hello', {});
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.code).toBe('UNKNOWN_MESSAGE');
+    }
+  });
+
+  it('C2S contiene exactamente los mensajes con manejador', () => {
+    expect(Object.keys(C2S).sort()).toEqual(
+      [
+        'action',
+        'addBot',
+        'chooseSpecies',
+        'configure',
+        'emote',
+        'hello',
+        'ping',
+        'rematch',
+        'resolveLastHuman',
+        'startGame',
+      ].sort(),
+    );
   });
 
   it('rechaza tipos desconocidos', () => {
@@ -173,13 +193,13 @@ describe('mapa de sala (D-044)', () => {
     expect(parseC2S('configure', { config: { mapId: 'castle' } }).ok).toBe(false);
   });
 
-  it('mapId es opcional y viaja en configure y createRoom', () => {
+  it('mapId es opcional y viaja en configure', () => {
     expect(RoomConfigSchema.safeParse({}).success).toBe(true);
     expect(parseC2S('configure', { config: { mapId: 'frozen-cave' } })).toMatchObject({
       ok: true,
       data: { config: { mapId: 'frozen-cave' } },
     });
-    expect(parseC2S('createRoom', { config: { mapId: 'random' } }).ok).toBe(true);
+    expect(parseC2S('configure', { config: { mapId: 'random' } }).ok).toBe(true);
   });
 
   it('resolveMapChoice: sin elección, el mapa por defecto sin consumir azar', () => {

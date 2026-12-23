@@ -42,9 +42,7 @@ describe('ActionBar', () => {
     const onKey = vi.fn();
     render(
       <ActionBar
-        chips={[
-          { key: 's', glyph: 'S', label: 'actSwapN', labelVars: { n: 3 }, armed: true },
-        ]}
+        chips={[{ key: 's', glyph: 'S', label: 'actSwapN', labelVars: { n: 3 }, armed: true }]}
         onKey={onKey}
         logOpen={false}
       />,

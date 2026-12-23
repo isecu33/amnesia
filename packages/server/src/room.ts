@@ -1,5 +1,7 @@
 /** Sala Colyseus `totem_room` — adaptador fino sobre GameSession (docs/02 §4.2). */
-import { Room, type Client } from '@colyseus/core';
+import { Room, ServerError, type Client } from '@colyseus/core';
+import { z } from 'zod';
+import { JOIN_LIMITS, JOIN_REJECT_DELAY_MS } from '@totem/core';
 import {
   PROTOCOL_VERSION,
   RATE_LIMITS,
@@ -8,9 +10,15 @@ import {
   type C2SType,
   type SpeciesId,
 } from '@totem/protocol';
-import { GameSession, type Sink } from './session.js';
+import { GameSession, type ReplayFile, type Sink } from './session.js';
 import { makeRoomCode } from './codes.js';
 import { realClock, type Clock } from './clock.js';
+
+// `avatar` se sanea aparte; `protocolVersion` se comprueba en onAuth; el resto se ignora.
+const JoinOptionsSchema = z.object({
+  name: z.string().trim().min(JOIN_LIMITS.nameMin).max(JOIN_LIMITS.nameMax).optional(),
+  token: z.string().min(JOIN_LIMITS.tokenMin).max(JOIN_LIMITS.tokenMax).optional(),
+});
 
 interface Conn {
   client: Client;
@@ -19,6 +27,10 @@ interface Conn {
   msgLimiter: RateLimiter;
   matchLimiter: RateLimiter;
 }
+
+/** Código de cierre de la aplicación (rango 4000+) para PROTOCOL_MISMATCH. */
+export const PROTOCOL_MISMATCH_CODE = 4426;
+const MISMATCH_MSG = `versión de protocolo ${PROTOCOL_VERSION} requerida`;
 
 export interface TotemRoomOptions {
   code?: string;
@@ -33,12 +45,12 @@ export class TotemRoom extends Room {
   private session!: GameSession;
   private conns = new Map<string, Conn>();
   private srvClock: Clock = realClock;
-  private replaySaved = false;
   private disposed = false;
   private ttlHandle: unknown;
   private emptyHandle: unknown;
   /** Margen para que alguien entre en una sala recién creada, o vuelva a una vacía. */
   private static readonly EMPTY_GRACE_MS = 15_000;
+  private pendingWrites = new Set<Promise<void>>();
 
   override onCreate(options: TotemRoomOptions = {}): void {
     this.srvClock = options.clock ?? realClock;
@@ -57,6 +69,7 @@ export class TotemRoom extends Room {
       code,
       clock: this.srvClock,
       sink,
+      onGameEnd: () => this.dumpReplay(),
     };
     if (options.seed !== undefined) sessionOpts.seed = options.seed;
     this.session = new GameSession(sessionOpts);
@@ -109,11 +122,19 @@ export class TotemRoom extends Room {
       };
 
     // `hello` es el primer mensaje del cliente (docs/02 §4.1): responde con su
-    // identidad y token. Así el cliente controla cuándo recibe `joined` y no hay
-    // carrera con el registro de sus manejadores.
+    // identidad y token y es el único emisor de `joined`. Así el cliente controla
+    // cuándo lo recibe y no hay carrera con el registro de sus manejadores.
     this.onMessage(
       'hello',
-      guard('hello', (conn) => {
+      guard('hello', (conn, d: { name: string; avatar?: number; protocolVersion: number }) => {
+        if (d.protocolVersion !== PROTOCOL_VERSION) {
+          conn.client.send('err', { code: 'PROTOCOL_MISMATCH', msg: MISMATCH_MSG });
+          // En el lobby libera el asiento; en partida lo reserva con la gracia normal (E18).
+          this.dropConn(conn);
+          conn.client.leave();
+          return;
+        }
+        if (d.avatar !== undefined) this.session.setAvatar(conn.playerId, d.avatar);
         conn.client.send('joined', {
           playerId: conn.playerId,
           token: conn.token,
@@ -163,14 +184,14 @@ export class TotemRoom extends Room {
           return;
         }
         const err = this.session.rematch();
-        if (err) conn.client.send('err', { code: 'CANNOT_REMATCH', msg: err.error });
+        if (err) conn.client.send('err', { code: err.error, msg: err.error });
       }),
     );
     this.onMessage(
       'resolveLastHuman',
       guard('resolveLastHuman', (conn, d: { choice: 'win' | 'continue' }) => {
         const err = this.session.resolveLastHuman(conn.playerId, d.choice);
-        if (err) conn.client.send('err', { code: 'CANNOT_RESOLVE', msg: err.error });
+        if (err) conn.client.send('err', { code: err.error, msg: err.error });
       }),
     );
     this.onMessage(
@@ -206,27 +227,47 @@ export class TotemRoom extends Room {
     return undefined;
   }
 
-  override onJoin(
-    client: Client,
-    options: { name?: string; token?: string; avatar?: unknown } = {},
-  ): void {
-    if (options.token) {
+  /** Rechazo previo al join: el cliente recibe el código en la excepción de `join`/`create`. */
+  override onAuth(_client: Client, options: { protocolVersion?: unknown } = {}): boolean {
+    if (options.protocolVersion !== undefined && options.protocolVersion !== PROTOCOL_VERSION)
+      throw new ServerError(PROTOCOL_MISMATCH_CODE, 'PROTOCOL_MISMATCH');
+    return true;
+  }
+
+  override onJoin(client: Client, options: { avatar?: unknown } = {}): void {
+    const parsed = JoinOptionsSchema.safeParse(options ?? {});
+    if (!parsed.success) {
+      this.rejectJoin(client, 'BAD_JOIN', parsed.error.issues[0]?.message ?? 'opciones inválidas');
+      return;
+    }
+    const { name, token } = parsed.data;
+    if (token) {
       // El asiento se busca ANTES de reconectar: la conexión tiene que estar
       // registrada cuando la sesión mande el snapshot, o el `view` se pierde.
-      const playerId = this.session.seatByToken(options.token);
+      const playerId = this.session.seatByToken(token);
       if (playerId) {
-        this.attach(client, playerId, options.token);
-        this.session.reconnect(options.token);
+        this.attach(client, playerId, token);
+        this.session.reconnect(token);
         return;
       }
     }
-    const r = this.session.addHuman(safeName(options.name), safeAvatar(options.avatar));
+    const r = this.session.addHuman(name ?? 'Invitado', safeAvatar(options.avatar));
     if ('error' in r) {
-      client.send('err', { code: r.error, msg: 'no se pudo entrar' });
-      client.leave();
+      this.rejectJoin(client, r.error, 'no se pudo entrar');
       return;
     }
     this.attach(client, r.playerId, r.token);
+  }
+
+  /**
+   * Diferido: dentro de onJoin el cliente aún no tiene manejadores, y un leave()
+   * inmediato destruye su sala antes de leer `err`.
+   */
+  private rejectJoin(client: Client, code: string, msg: string): void {
+    this.srvClock.setTimeout(() => {
+      client.send('err', { code, msg });
+      client.leave();
+    }, JOIN_REJECT_DELAY_MS);
   }
 
   private attach(client: Client, playerId: string, token: string): void {
@@ -239,17 +280,14 @@ export class TotemRoom extends Room {
       msgLimiter: new RateLimiter(RATE_LIMITS.messagesPerSecond),
       matchLimiter: new RateLimiter(RATE_LIMITS.matchAttemptsPerSecond),
     });
-    // En el siguiente tick: si se envía dentro de onJoin, el cliente todavía no
-    // tiene registrados sus manejadores y el mensaje se pierde.
-    this.srvClock.setTimeout(() => {
-      client.send('joined', { playerId, token, protocolVersion: PROTOCOL_VERSION });
-      this.session.pushLobby();
-    }, 0);
   }
 
   override onLeave(client: Client): void {
     const conn = this.connOf(client);
-    if (!conn) return;
+    if (conn) this.dropConn(conn);
+  }
+
+  private dropConn(conn: Conn): void {
     this.conns.delete(conn.playerId);
     this.session.setDisconnected(conn.playerId);
     this.scheduleEmptyCheck();
@@ -261,11 +299,21 @@ export class TotemRoom extends Room {
     this.disposed = true;
     if (this.ttlHandle !== undefined) this.srvClock.clearTimeout(this.ttlHandle);
     if (this.emptyHandle !== undefined) this.srvClock.clearTimeout(this.emptyHandle);
-    if (!this.replaySaved) {
-      this.replaySaved = true;
-      await saveReplay(this.session);
-    }
+    this.dumpReplay();
+    await Promise.all([...this.pendingWrites]);
     this.session.dispose();
+  }
+
+  /** Vuelca la partida actual si no se había volcado (#28). Síncrono salvo la escritura. */
+  private dumpReplay(): void {
+    const taken = this.session.takeReplay();
+    if (!taken) return;
+    const p: Promise<void> = writeReplay(this.session.code, taken.gameNo, taken.replay).finally(
+      () => {
+        this.pendingWrites.delete(p);
+      },
+    );
+    this.pendingWrites.add(p);
   }
 
   /** Acceso para tests de integración. */
@@ -274,25 +322,18 @@ export class TotemRoom extends Room {
   }
 }
 
-/** Los `options` de entrada no pasan por zod: el nombre se sanea aquí. */
-function safeName(v: unknown): string {
-  const name = typeof v === 'string' ? v.trim().slice(0, 24) : '';
-  return name === '' ? 'Invitado' : name;
-}
-
 /** El avatar del cliente solo es una preferencia: cualquier valor raro cae en 0. */
 function safeAvatar(v: unknown): number {
   return typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 11 ? v : 0;
 }
 
-async function saveReplay(session: GameSession): Promise<void> {
-  if (!session.gameState) return;
+async function writeReplay(code: string, gameNo: number, replay: ReplayFile): Promise<void> {
   try {
     const { mkdir, writeFile } = await import('node:fs/promises');
     const dir = process.env['REPLAY_DIR'] ?? 'replays';
     await mkdir(dir, { recursive: true });
-    const name = `${dir}/${session.code}-${Date.now()}.json`;
-    await writeFile(name, JSON.stringify(session.toReplay(), null, 2), 'utf8');
+    const name = `${dir}/${code}-g${gameNo}-${Date.now()}.json`;
+    await writeFile(name, JSON.stringify(replay, null, 2), 'utf8');
   } catch {
     // el volcado de replays nunca debe tumbar la sala
   }

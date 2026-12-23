@@ -3,7 +3,8 @@ import { animalIcon } from '../scene/textures.js';
 import { useSettings } from '../settings/store.js';
 import { makeT, type TKey } from '../i18n/index.js';
 
-export const animalKey = (value: number): TKey => `animal${Math.max(0, Math.min(13, value))}` as TKey;
+export const animalKey = (value: number): TKey =>
+  `animal${Math.max(0, Math.min(13, value))}` as TKey;
 
 /**
  * Chip 2D de una carta VISIBLE (descarte público o tu carta robada, privada):
@@ -32,7 +33,11 @@ export function CardChip({
     }
   }, [value]);
   return (
-    <div className={`card-chip ${kind}`} role="status" aria-label={`${t(label)}: ${value} ${t(animalKey(value))}`}>
+    <div
+      className={`card-chip ${kind}`}
+      role="status"
+      aria-label={`${t(label)}: ${value} ${t(animalKey(value))}`}
+    >
       <span className="card-chip-label">{t(label)}</span>
       <span className="card-chip-body">
         <canvas ref={ref} width={32} height={22} className="card-chip-icon" aria-hidden="true" />

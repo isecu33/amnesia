@@ -470,3 +470,42 @@ Plan en `docs/06-plan-pulido-direccion.md` (WP P1–P5). Decisiones:
 - **Servidor:** `autoDispose=false` con temporizador de sala vacía (gracia + 15 s) para que E18 funcione
   jugando solo contra bots; el anfitrión que se desconecta pasa el rol al primer humano conectado.
 Sin dependencias nuevas (`SkeletonUtils` es parte de `three`). Sin cambios de protocolo.
+
+## D-069 · 2026-11-18 · un replay por partida, nombre con contador de partida
+Cada partida terminada (`GAME_END` o cierre E16) vuelca su replay al acabar, no
+solo en `onDispose`. Nombre `<code>-g<n>-<Date.now()>.json`: el contador evita
+colisiones sin depender de la semilla. `GameSession.takeReplay()` da una
+instantánea síncrona y una sola vez por partida; `onDispose` solo vuelca la
+partida en curso sin volcar y espera a las escrituras pendientes. Además,
+`start()` ya no borra `actionLog` después de los `FORFEIT` de bots (rompía el
+replay de partidas con bots). Issue #28.
+
+Nota D-069: los tests de `GameSession` de #28 viven en `session.replay.test.ts` (no en
+`session.test.ts`) para no tocar el harness existente. `rematch` NO vuelca antes de
+reiniciar: toda vía que habilita la revancha (`GAME_END`, E16) ya volcó al terminar, y
+volcar antes de validar marcaría como volcada una partida aún en curso.
+
+## D-070 · 2026-11-18 · la pausa entre rondas es constante del servidor, no de GameConfig
+Constante `ROUND_END_PAUSE_MS` en `session.ts`. Excepción acotada a la regla 5, solo para esta
+pausa: es temporización de presentación de la sala, no regla del juego, y no está en la tabla de
+docs/01 §9. Añadirla a `GameConfig` tocaría una API congelada de `core` (regla 7). Issue #26.
+
+## D-071 · 2026-11-18 · zod en @totem/server y rechazo de entradas inválidas
+El servidor valida las opciones de `onJoin` (regla 4) y por eso declara `zod` con la misma versión
+que `protocol`. Opciones inválidas → `err {code:'BAD_JOIN'}` + `client.leave()`, sin asiento.
+Límites en `JOIN_LIMITS` (`core/src/config.ts`). El rechazo se envía tras `JOIN_REJECT_DELAY_MS`
+(50 ms): dentro de `onJoin` el cliente aún no tiene manejadores. Sustituye al saneado de D-068,
+que convertía un nombre inválido en «Invitado»; sin nombre se sigue entrando como «Invitado» y un
+avatar raro sigue cayendo en 0. Issue #23.
+
+## D-072 · 2026-11-18 · rechazar versión de protocolo distinta (PROTOCOL_MISMATCH)
+Con `protocolVersion` distinta el servidor no deja entrar: `onAuth` lanza `ServerError` 4426 si
+viene en las opciones, y el `hello` es el respaldo autoritativo (libera el asiento en el lobby; en
+partida lo reserva con la gracia de E18). El cliente no reintenta, borra la sesión guardada y
+muestra `protocolMismatch` 8 s. El avatar del `hello` se aplica con `GameSession.setAvatar` (solo
+en el lobby). `joined` se envía solo como respuesta a `hello` (issue #25). Issue #27.
+
+## D-073 · 2026-11-18 · se retiran createRoom/joinRoom/reconnect de C2S (protocolo v3)
+Nunca tuvieron manejador en `TotemRoom`: la entrada va por `create`/`join` + `hello`, y la
+reconexión por `join` con `token`. Se retiran las claves y sus esquemas. Quitar claves cambia el
+contrato: `PROTOCOL_VERSION` pasa de 2 a 3. Issue #29.

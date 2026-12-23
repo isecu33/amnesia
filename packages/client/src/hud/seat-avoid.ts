@@ -40,7 +40,10 @@ const FACE_HALF_WIDTH = 0.9;
 const PLACE_STEP_PX = 8;
 
 const boxesOverlap = (a: Box, b: Box, gap: number): boolean =>
-  a.right > b.left - gap && a.left < b.right + gap && a.bottom > b.top - gap && a.top < b.bottom + gap;
+  a.right > b.left - gap &&
+  a.left < b.right + gap &&
+  a.bottom > b.top - gap &&
+  a.top < b.bottom + gap;
 
 /**
  * Cajas (px, relativas a la mesa) de la cara de cada rival con la cámara en pose
@@ -122,7 +125,6 @@ export function avoidBottomAll(
 ): number {
   let b = bottom;
   // Dos pasadas bastan: bajar bajo una zona puede entrar en otra.
-  for (let pass = 0; pass < 2; pass++)
-    for (const z of zones) b = avoidBottom(x, b, w, h, z);
+  for (let pass = 0; pass < 2; pass++) for (const z of zones) b = avoidBottom(x, b, w, h, z);
   return b;
 }

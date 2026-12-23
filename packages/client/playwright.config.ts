@@ -1,6 +1,9 @@
 import { defineConfig, devices } from '@playwright/test';
 
 /** Smoke E2E contra staging o contra el stack local (docs/02 §7). */
+// En CI la variable existe pero llega vacía si no hay staging: equivale a no tenerla.
+const STAGING_URL = process.env['E2E_BASE_URL'] || undefined;
+
 export default defineConfig({
   testDir: './e2e',
   timeout: 90_000,
@@ -9,11 +12,11 @@ export default defineConfig({
   workers: 1,
   reporter: [['list']],
   use: {
-    baseURL: process.env['E2E_BASE_URL'] ?? 'http://localhost:5173',
+    baseURL: STAGING_URL ?? 'http://localhost:5173',
     trace: 'retain-on-failure',
     ...devices['Desktop Chrome'],
   },
-  webServer: process.env['E2E_BASE_URL']
+  webServer: STAGING_URL
     ? undefined
     : {
         command: 'pnpm --dir ../.. dev',

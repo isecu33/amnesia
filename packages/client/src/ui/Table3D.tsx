@@ -21,7 +21,13 @@ import { SeatLabels } from '../hud/SeatLabels.js';
 import { actionList, moveSelection, type ActionEntry } from '../hud/slot-bar.js';
 import { cycleRival, rivalSlotIntent } from './keyboard-target.js';
 import { cardHighlight, slotCardKey } from '../scene/cards.js';
-import { isSwapPhase, ownSlotTapAction, sanitizeSelection, swapState, toggleSlotSelection } from './swap-selection.js';
+import {
+  isSwapPhase,
+  ownSlotTapAction,
+  sanitizeSelection,
+  swapState,
+  toggleSlotSelection,
+} from './swap-selection.js';
 import {
   canTargetRival,
   doubleDrawKeepAction,
@@ -144,49 +150,50 @@ export function Table3D(): JSX.Element {
     };
     const presenter = new Presenter(
       {
-      advance: (e: GameEvent) => {
-        if (localView.current) localView.current = applyEventToView(localView.current, e);
-        hudModel.current.onEvent(e, localView.current ? localView.current.others.length + 1 : 2);
-      },
-      trim: () => world.trimWeight(),
-      play: (e, beat) => {
-        sound(beat);
-        const st = useStore.getState();
-        onPlayed(e, st, Date.now());
-        const nameOf = (id: string): string => resolveName(id, st.names, st.lobby?.seats, st.lang);
-        const ttl = secondsToTicks(DEFAULT_CONFIG.privateRevealSeconds);
-        const line = privateLine(e, nameOf, st.lang, st.playerId, ttl);
-        if (line) st.addLog(line.text, line.ttlMs);
-        showBanner(e);
-        world.react(e);
-        if (beat.vfx) vfx.play(beat.vfx, e);
-        // La música sube de intensidad tras cantarse ÚLTIMA (docs/01 §12).
-        if (e.e === 'ULTIMA_CALLED') audio.setIntensity('tense');
-        if (e.e === 'ROUND_STARTED') audio.setIntensity('calm');
-      },
-      fastForward: () => {
-        // Cola desbordada: saltamos al snapshot del servidor (docs/02 §5.2).
-        const v = useStore.getState().view;
-        if (v) {
-          localView.current = v;
-          world.update(v, useStore.getState().names);
-        }
-        // El EFFECT_RESOLVED/SKIPPED saltado no limpió el efecto pendiente: manda la vista.
-        useStore.getState().setPendingEffect(undefined);
-      },
-      end: (e) => {
-        const st = useStore.getState();
-        const left = onEnded(e, st, Date.now());
-        if (left > 0) {
-          const r = st.reveal;
-          setTimeout(() => expireReveal(useStore.getState(), r), left);
-        }
-      },
-      // Colapso: al menos el sonido y el anuncio de los efectos (su subtítulo ya está en el log).
-      cue: (e, beat) => {
-        sound(beat);
-        showBanner(e);
-      },
+        advance: (e: GameEvent) => {
+          if (localView.current) localView.current = applyEventToView(localView.current, e);
+          hudModel.current.onEvent(e, localView.current ? localView.current.others.length + 1 : 2);
+        },
+        trim: () => world.trimWeight(),
+        play: (e, beat) => {
+          sound(beat);
+          const st = useStore.getState();
+          onPlayed(e, st, Date.now());
+          const nameOf = (id: string): string =>
+            resolveName(id, st.names, st.lobby?.seats, st.lang);
+          const ttl = secondsToTicks(DEFAULT_CONFIG.privateRevealSeconds);
+          const line = privateLine(e, nameOf, st.lang, st.playerId, ttl);
+          if (line) st.addLog(line.text, line.ttlMs);
+          showBanner(e);
+          world.react(e);
+          if (beat.vfx) vfx.play(beat.vfx, e);
+          // La música sube de intensidad tras cantarse ÚLTIMA (docs/01 §12).
+          if (e.e === 'ULTIMA_CALLED') audio.setIntensity('tense');
+          if (e.e === 'ROUND_STARTED') audio.setIntensity('calm');
+        },
+        fastForward: () => {
+          // Cola desbordada: saltamos al snapshot del servidor (docs/02 §5.2).
+          const v = useStore.getState().view;
+          if (v) {
+            localView.current = v;
+            world.update(v, useStore.getState().names);
+          }
+          // El EFFECT_RESOLVED/SKIPPED saltado no limpió el efecto pendiente: manda la vista.
+          useStore.getState().setPendingEffect(undefined);
+        },
+        end: (e) => {
+          const st = useStore.getState();
+          const left = onEnded(e, st, Date.now());
+          if (left > 0) {
+            const r = st.reveal;
+            setTimeout(() => expireReveal(useStore.getState(), r), left);
+          }
+        },
+        // Colapso: al menos el sonido y el anuncio de los efectos (su subtítulo ya está en el log).
+        cue: (e, beat) => {
+          sound(beat);
+          showBanner(e);
+        },
       },
       view?.you.id === undefined ? {} : { selfId: view.you.id },
     );
@@ -581,7 +588,8 @@ export function Table3D(): JSX.Element {
     if (intent.kind === 'key') return pressKey(intent.key);
     // Tu propio tótem va por pickSlot: al resolver una carta robada solo ELIGE para
     // Sustituir; nunca dispara un Descarte Rápido accidental (castigo, §6).
-    if (ownSlotTapAction(view, intent) === 'select' && intent.kind === 'slot') return pickSlot(intent.slot);
+    if (ownSlotTapAction(view, intent) === 'select' && intent.kind === 'slot')
+      return pickSlot(intent.slot);
     runIntent(intent);
   };
 

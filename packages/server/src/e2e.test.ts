@@ -1,15 +1,18 @@
 /** WP-08 (gate F3): 2 clientes reales + 2 bots completan una partida entera. */
-import { Server } from 'colyseus';
 import { boot, type ColyseusTestServer } from '@colyseus/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { GameEvent, PlayerView } from '@totem/core';
+import { PROTOCOL_VERSION } from '@totem/protocol';
 import { TotemRoom } from './room.js';
+import { freePort } from './testPort.js';
 
 let colyseus: ColyseusTestServer;
 beforeAll(async () => {
-  const gameServer = new Server();
-  gameServer.define('totem_room', TotemRoom);
-  colyseus = await boot(gameServer, 3001);
+  // boot(Server, port) ignora el puerto y usa 2568; con config sí respeta el nuestro.
+  colyseus = await boot(
+    { initializeGameServer: (gameServer) => void gameServer.define('totem_room', TotemRoom) },
+    await freePort(),
+  );
 });
 afterAll(async () => {
   await colyseus.shutdown();
@@ -76,8 +79,8 @@ describe('WP-08 · partida completa por el servidor real', () => {
     const s1 = scriptedClient(c1);
     const c2 = await colyseus.connectTo(room, { name: 'Bea' });
     const s2 = scriptedClient(c2);
-    c1.send('hello', { name: 'Ana', protocolVersion: 1 });
-    c2.send('hello', { name: 'Bea', protocolVersion: 1 });
+    c1.send('hello', { name: 'Ana', protocolVersion: PROTOCOL_VERSION });
+    c2.send('hello', { name: 'Bea', protocolVersion: PROTOCOL_VERSION });
     await wait(60);
 
     // Timers al mínimo legal para que el gate quepa en un test.
@@ -95,6 +98,19 @@ describe('WP-08 · partida completa por el servidor real', () => {
     expect(s1.errors.filter((e) => e.code === 'CANNOT_START')).toEqual([]);
     expect(session.gameState?.phase).toBe('GAME_END');
     expect(session.gameState?.winner).toBeTruthy();
+
+    // Los mensajes finales aún pueden ir por el socket cuando el servidor ya está en GAME_END.
+    const t1 = Date.now();
+    while (
+      Date.now() - t1 < 10000 &&
+      !(
+        s1.view()?.phase === 'GAME_END' &&
+        s2.view()?.phase === 'GAME_END' &&
+        s1.events.some((e) => e.e === 'GAME_ENDED')
+      )
+    ) {
+      await wait(25);
+    }
 
     // Sin desincronización: la última vista de cada cliente es la del servidor.
     expect(s1.view()).toEqual(session.viewOf('p1'));

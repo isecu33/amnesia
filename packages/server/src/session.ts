@@ -2,6 +2,7 @@
  * Lógica de sala independiente del transporte — docs/02 §4.2.
  * Colyseus solo la envuelve (room.ts): así toda la autoridad es testeable sin red.
  */
+import { randomBytes } from 'node:crypto';
 import {
   apply,
   CONFIG_RANGES,
@@ -32,6 +33,12 @@ import { makeBot, type Bot } from './bots.js';
 import { TelemetryCollector } from './telemetry.js';
 import type { Clock } from './clock.js';
 
+/** Pausa entre el fin de ronda y START_ROUND. Excepción a la regla 5: ver D-070. */
+const ROUND_END_PAUSE_MS = 3000;
+
+/** 16 bytes = 128 bits → 22 caracteres base64url. */
+const TOKEN_SECRET_BYTES = 16;
+
 export interface Sink {
   /** Mensaje dirigido a un jugador (eventos privados, errores, snapshots). */
   send(playerId: string, type: string, payload: unknown): void;
@@ -61,7 +68,11 @@ export interface SessionOptions {
   sink: Sink;
   seed?: number;
   rand?: () => number;
+  /** Fuente de bytes del secreto del token; solo se inyecta en tests deterministas. */
+  tokenBytes?: (size: number) => Uint8Array;
   maxPlayers?: number;
+  /** Se invoca al terminar una partida (GAME_END o cierre E16); la sala vuelca el replay. */
+  onGameEnd?: () => void;
 }
 
 export class GameSession {
@@ -69,6 +80,7 @@ export class GameSession {
   private readonly clock: Clock;
   private readonly sink: Sink;
   private readonly rand: () => number;
+  private readonly tokenBytes: (size: number) => Uint8Array;
   private readonly maxPlayers: number;
 
   private seats: SeatInternal[] = [];
@@ -85,13 +97,18 @@ export class GameSession {
   private botSeq = 0;
   private forcedEnd = false;
   private lastEmoteAt = new Map<string, number>();
+  private readonly onGameEnd: (() => void) | undefined;
+  private gameNo = 0;
+  private dumpedGameNo = 0;
   readonly telemetry = new TelemetryCollector();
 
   constructor(opts: SessionOptions) {
     this.code = opts.code;
+    this.onGameEnd = opts.onGameEnd;
     this.clock = opts.clock;
     this.sink = opts.sink;
     this.rand = opts.rand ?? Math.random;
+    this.tokenBytes = opts.tokenBytes ?? randomBytes;
     this.maxPlayers = opts.maxPlayers ?? 6;
     this.seed = opts.seed ?? Math.floor(this.rand() * 2 ** 31);
   }
@@ -112,7 +129,8 @@ export class GameSession {
     if (this.state) return { error: 'GAME_ALREADY_STARTED' };
     if (this.seats.length >= this.maxPlayers) return { error: 'ROOM_FULL' };
     const playerId = `p${++this.seq}`;
-    const token = `${this.code}-${playerId}-${Math.floor(this.rand() * 2 ** 40).toString(36)}`;
+    const secret = Buffer.from(this.tokenBytes(TOKEN_SECRET_BYTES)).toString('base64url');
+    const token = `${this.code}-${playerId}-${secret}`;
     this.seats.push({
       playerId,
       name: name.slice(0, 24),
@@ -125,6 +143,12 @@ export class GameSession {
     });
     this.pushLobby();
     return { playerId, token };
+  }
+
+  /** Avatar anunciado en `hello`: solo en el lobby; no toca el animal reservado (D-045). */
+  setAvatar(playerId: string, avatar: number): void {
+    if (this.state) return;
+    this.seats = this.seats.map((s) => (s.playerId === playerId ? { ...s, avatar } : s));
   }
 
   /** Animal libre (D-045): el preferido si no está cogido, o el siguiente del elenco. */
@@ -242,11 +266,12 @@ export class GameSession {
     } catch (err) {
       return { error: err instanceof Error ? err.message : 'BAD_CONFIG' };
     }
+    this.gameNo++;
+    this.actionLog = [];
     for (const s of this.seats) {
       s.bot?.reset();
       if (s.controller === 'bot') this.applyServerAction({ t: 'FORFEIT', p: s.playerId });
     }
-    this.actionLog = [];
     this.telemetry.gameStarted(this.clock.now());
     this.pushLobby();
     this.broadcastEvent({
@@ -314,6 +339,7 @@ export class GameSession {
     this.pushViews();
     this.rescheduleTimers();
     this.scheduleBots();
+    if (this.state?.phase === 'GAME_END') this.onGameEnd?.();
   }
 
   // --- temporizadores ------------------------------------------------------
@@ -353,7 +379,7 @@ export class GameSession {
             }
             this.afterChange();
           }
-        }, 3000),
+        }, ROUND_END_PAUSE_MS),
       );
     }
   }
@@ -415,6 +441,12 @@ export class GameSession {
       this.removeSeat(playerId);
       return;
     }
+    this.armGrace(playerId);
+  }
+
+  /** Cuenta atrás de reconexión: al vencer sin vuelta, el asiento pasa a bot. */
+  private armGrace(playerId: string): void {
+    if (!this.state) return;
     const graceMs = this.state.config.reconnectGraceSeconds * 1000;
     this.graceHandles.set(
       playerId,
@@ -486,7 +518,13 @@ export class GameSession {
     this.state = undefined;
     this.forcedEnd = false;
     for (const s of this.seats) s.bot?.reset();
-    return this.start();
+    const err = this.start();
+    if (err) return err;
+    // `dispose` canceló las gracias en curso: sin rearmarlas, quien se cayó antes de la
+    // revancha seguiría como humano ausente toda la partida (E16/E18).
+    for (const s of this.seats)
+      if (s.controller === 'human' && !s.connected) this.armGrace(s.playerId);
+    return undefined;
   }
 
   /** E16: si solo queda un humano jugando, se le ofrece salida. */
@@ -519,6 +557,7 @@ export class GameSession {
     this.telemetry.gameEnded(this.clock.now());
     this.broadcastEvent({ e: 'GAME_ENDED', winner: playerId, totals });
     this.pushLobby();
+    this.onGameEnd?.();
     return undefined;
   }
 
@@ -579,6 +618,13 @@ export class GameSession {
     });
   }
 
+  /** Instantánea síncrona de la partida si aún no se volcó (una vez por partida, #28). */
+  takeReplay(): { replay: ReplayFile; gameNo: number } | undefined {
+    if (!this.state || this.dumpedGameNo === this.gameNo) return undefined;
+    this.dumpedGameNo = this.gameNo;
+    return { replay: this.toReplay(), gameNo: this.gameNo };
+  }
+
   /** Volcado de la partida para `pnpm replay` (docs/02 §7). */
   toReplay(): ReplayFile {
     const s = this.state;
@@ -590,7 +636,7 @@ export class GameSession {
       seed: this.seed,
       config: s?.config ?? this.buildConfig(),
       playerIds: this.seats.map((x) => x.playerId),
-      actions: this.actionLog,
+      actions: this.actionLog.slice(),
       finalPhase: s?.phase ?? 'NOT_STARTED',
       finalTotals: totals,
     };

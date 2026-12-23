@@ -11,7 +11,7 @@ export * from './species.js';
 import { SpeciesIdSchema, type SpeciesId } from './species.js';
 
 /** v2: reglas v2 (#4, #13–#16), `mapId` (D-044), `chooseSpecies` y `Seat.species` (D-045). */
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 
 /** docs/02 §4.2: payloads mayores se rechazan. */
 export const MAX_PAYLOAD_BYTES = 2048;
@@ -147,11 +147,8 @@ export const HelloSchema = z.object({
   avatar: z.number().int().min(0).max(11).optional(),
   protocolVersion: z.number().int(),
 });
-export const CreateRoomSchema = z.object({ config: RoomConfigSchema.optional() });
-export const JoinRoomSchema = z.object({ code: z.string().length(5) });
 export const StartGameSchema = z.object({ bots: z.number().int().min(0).max(5).optional() });
 export const ActionMsgSchema = z.object({ a: ClientActionSchema });
-export const ReconnectSchema = z.object({ token: z.string().min(8).max(64) });
 /** D-045: el jugador elige su animal en la sala; uno por jugador, sin duplicados. */
 export const ChooseSpeciesSchema = z.object({ species: SpeciesIdSchema });
 /** D-045: enfriamiento de reacciones por jugador (lo aplican servidor y cliente). */
@@ -169,15 +166,12 @@ export const PingSchema = z.object({}).passthrough();
 
 export const C2S = {
   hello: HelloSchema,
-  createRoom: CreateRoomSchema,
-  joinRoom: JoinRoomSchema,
   configure: ConfigureSchema,
   addBot: AddBotSchema,
   startGame: StartGameSchema,
   action: ActionMsgSchema,
   rematch: RematchSchema,
   resolveLastHuman: ResolveLastHumanSchema,
-  reconnect: ReconnectSchema,
   emote: EmoteSchema,
   chooseSpecies: ChooseSpeciesSchema,
   ping: PingSchema,

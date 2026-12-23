@@ -25,7 +25,8 @@ export function ActionBar({ chips, onKey, logOpen }: ActionBarProps): JSX.Elemen
   const view = useStore((s) => s.view);
   // Solo cartas visibles: el descarte (público) y la robada que ves tú (I2, E22).
   const discard = view?.discardTop;
-  const mine = view && view.drawn && view.activePlayer === view.you.id ? view.drawn.value : undefined;
+  const mine =
+    view && view.drawn && view.activePlayer === view.you.id ? view.drawn.value : undefined;
   return (
     <nav className="action-bar" aria-label={t('actionsLabel')}>
       {discard !== undefined || mine !== undefined ? (

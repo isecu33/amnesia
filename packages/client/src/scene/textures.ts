@@ -213,7 +213,15 @@ function drawFaceCell(
   // Número grande: requisito duro (nunca solo color).
   // Dígito suelto a escala 4 (12×20 px); de dos dígitos a 3 para caber en la cara.
   const big = value < 10;
-  drawPixelNumber(c, String(value), x0 + w / 2, y0 + (big ? 19 : 24), big ? 4 : 3, '#1b1725', '#f2e8d5');
+  drawPixelNumber(
+    c,
+    String(value),
+    x0 + w / 2,
+    y0 + (big ? 19 : 24),
+    big ? 4 : 3,
+    '#1b1725',
+    '#f2e8d5',
+  );
 }
 
 function drawBackCell(c: CanvasRenderingContext2D, x0: number, y0: number): void {

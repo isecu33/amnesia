@@ -128,7 +128,11 @@ function hint(view: PlayerView, ctx: GuideCtx): GuideText | undefined {
   if (can('PEEK_INITIAL'))
     return { key: 'guidePeek', vars: { n: ctx.peekCount, picked: ctx.peekPicks } };
   if (view.phase === 'INITIAL_PEEK') return { key: 'guidePeekWait' };
-  if (can('SWAP_DRAWN') && ctx.selectedSlot !== undefined && view.you.slots[ctx.selectedSlot] === 'hidden')
+  if (
+    can('SWAP_DRAWN') &&
+    ctx.selectedSlot !== undefined &&
+    view.you.slots[ctx.selectedSlot] === 'hidden'
+  )
     return { key: 'guideSwapConfirm', vars: { n: ctx.selectedSlot + 1 } };
   if (can('SWAP_DRAWN')) return { key: can('DISCARD_DRAWN') ? 'guideResolve' : 'guideResolveSwap' };
   if (can('DRAW_DECK') || can('DRAW_DISCARD')) return { key: 'guideDraw' };

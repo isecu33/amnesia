@@ -48,7 +48,7 @@ packages/protocol/
 
 ## 5. Convenciones locales de estructura
 
-- **Naming:** mensajes C2S/S2C como uniones discriminadas Zod en `index.ts` (p.ej. `hello`, `createRoom`, `joinRoom`, `startGame`, `action`, `reconnect`, `emote`, `ping` / `lobbyState`, `joined`, `view`, `ev`, `err`, `pong`).
+- **Naming:** mensajes C2S/S2C como uniones discriminadas Zod en `index.ts` (p.ej. `hello`, `configure`, `startGame`, `action`, `emote`, `ping` / `lobbyState`, `joined`, `view`, `ev`, `err`, `pong`).
 - **Tests:** co-ubicados (`protocol.test.ts`).
 - **NO tocar:** no dupliques tipos de mensaje fuera de este paquete — cualquier tipo de red nuevo se define aquí primero.
 

@@ -12,7 +12,9 @@ const { chromium } = require('@playwright/test');
 
 const [animal, out, variant, base = 'http://localhost:5173'] = process.argv.slice(2);
 if (!animal || !out) {
-  console.error('uso: node tools/rig/rig_browser_shots.mjs <animal> <dir_salida> [variante] [url_base]');
+  console.error(
+    'uso: node tools/rig/rig_browser_shots.mjs <animal> <dir_salida> [variante] [url_base]',
+  );
   process.exit(2);
 }
 // Segundos a capturar: inicio, anticipación, alcance, agarre, sostener, soltar, final (30 fps).
@@ -36,15 +38,25 @@ for (const [clip, times] of Object.entries(SHOTS)) {
     for (const view of VIEWS) {
       for (const bones of [false, true]) {
         if (bones && view === '34') continue;
-        const q = new URLSearchParams({ animal, clip, t: String(t), view, bones: bones ? '1' : '0' });
+        const q = new URLSearchParams({
+          animal,
+          clip,
+          t: String(t),
+          view,
+          bones: bones ? '1' : '0',
+        });
         if (variant) q.set('v', variant);
         await page.goto(`${base}/rig-preview.html?${q}`);
-        await page.waitForSelector('body[data-ready="1"]', { timeout: 240_000 });   // GLB de ~25 MB con la máquina cargada
+        await page.waitForSelector('body[data-ready="1"]', { timeout: 240_000 }); // GLB de ~25 MB con la máquina cargada
         await page.waitForTimeout(150);
-        await page.screenshot({ path: join(out, `${clip}_t${t}_${view}${bones ? '_huesos' : ''}.png`) });
+        await page.screenshot({
+          path: join(out, `${clip}_t${t}_${view}${bones ? '_huesos' : ''}.png`),
+        });
       }
     }
   }
 }
 await browser.close();
-console.log(errors.length ? `ERRORES en la página:\n${errors.join('\n')}` : 'sin errores de consola');
+console.log(
+  errors.length ? `ERRORES en la página:\n${errors.join('\n')}` : 'sin errores de consola',
+);

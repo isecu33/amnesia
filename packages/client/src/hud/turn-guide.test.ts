@@ -152,9 +152,9 @@ describe('timerView: reloj suave y estado urgente', () => {
   });
 
   it('es urgente a partir de URGENT_SECONDS aunque la vela aún no esté en peligro', () => {
-    expect(timerView({ remainingMs: URGENT_SECONDS * 1000, frac: 0.2, danger: false })?.urgent).toBe(
-      true,
-    );
+    expect(
+      timerView({ remainingMs: URGENT_SECONDS * 1000, frac: 0.2, danger: false })?.urgent,
+    ).toBe(true);
     expect(
       timerView({ remainingMs: URGENT_SECONDS * 1000 + 1, frac: 0.2, danger: false })?.urgent,
     ).toBe(false);
