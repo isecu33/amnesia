@@ -470,3 +470,17 @@ Plan en `docs/06-plan-pulido-direccion.md` (WP P1–P5). Decisiones:
 - **Servidor:** `autoDispose=false` con temporizador de sala vacía (gracia + 15 s) para que E18 funcione
   jugando solo contra bots; el anfitrión que se desconecta pasa el rol al primer humano conectado.
 Sin dependencias nuevas (`SkeletonUtils` es parte de `three`). Sin cambios de protocolo.
+
+## D-069 · 2026-11-18 · un replay por partida, nombre con contador de partida
+Cada partida terminada (`GAME_END` o cierre E16) vuelca su replay al acabar, no
+solo en `onDispose`. Nombre `<code>-g<n>-<Date.now()>.json`: el contador evita
+colisiones sin depender de la semilla. `GameSession.takeReplay()` da una
+instantánea síncrona y una sola vez por partida; `onDispose` solo vuelca la
+partida en curso sin volcar y espera a las escrituras pendientes. Además,
+`start()` ya no borra `actionLog` después de los `FORFEIT` de bots (rompía el
+replay de partidas con bots). Issue #28.
+
+Nota D-069: los tests de `GameSession` de #28 viven en `session.replay.test.ts` (no en
+`session.test.ts`) para no tocar el harness existente. `rematch` NO vuelca antes de
+reiniciar: toda vía que habilita la revancha (`GAME_END`, E16) ya volcó al terminar, y
+volcar antes de validar marcaría como volcada una partida aún en curso.

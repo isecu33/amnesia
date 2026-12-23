@@ -1,9 +1,15 @@
 /** Test de integración WP-06: 3 clientes reales juegan por la sala Colyseus. */
 import { Server } from 'colyseus';
 import { boot, type ColyseusTestServer } from '@colyseus/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { replay } from './replay.js';
+import type { ReplayFile } from './session.js';
 import type { GameEvent, PlayerView } from '@totem/core';
 import { TotemRoom } from './room.js';
+import { FakeClock } from './clock.js';
 
 let colyseus: ColyseusTestServer;
 
@@ -20,17 +26,20 @@ interface Inbox {
   views: PlayerView[];
   events: GameEvent[];
   errors: { code: string }[];
+  lobbies: { started: boolean }[];
+  lastHuman: { bots: number }[];
   joined?: { playerId: string; token: string };
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function listen(client: any): Inbox {
-  const box: Inbox = { views: [], events: [], errors: [] };
+  const box: Inbox = { views: [], events: [], errors: [], lobbies: [], lastHuman: [] };
   client.onMessage('view', (m: { v: PlayerView }) => box.views.push(m.v));
   client.onMessage('ev', (m: { e: GameEvent }) => box.events.push(m.e));
   client.onMessage('err', (m: { code: string }) => box.errors.push(m));
   client.onMessage('joined', (m: { playerId: string; token: string }) => (box.joined = m));
-  client.onMessage('lobbyState', () => undefined);
+  client.onMessage('lobbyState', (m: { started: boolean }) => box.lobbies.push(m));
+  client.onMessage('lastHuman', (m: { bots: number }) => box.lastHuman.push(m));
   client.onMessage('pong', () => undefined);
   client.onMessage('emote', () => undefined);
   return box;
@@ -48,7 +57,7 @@ describe('sala Colyseus totem_room', () => {
     const c3 = await colyseus.connectTo(room, { name: 'Caro' });
     const b3 = listen(c3);
     for (const c of [c1, c2, c3]) c.send('hello', { name: 'x', protocolVersion: 1 });
-    await wait(80);
+    await waitFor(() => !!b1.joined && !!b2.joined && !!b3.joined, 3000);
 
     expect(b1.joined?.playerId).toBe('p1');
     expect(b3.joined?.playerId).toBe('p3');
@@ -125,11 +134,12 @@ describe('sala Colyseus totem_room', () => {
     c1.send('action', { a: { t: 'START_ROUND' } }); // acción de servidor
     c1.send('action', { a: { t: 'SWAP_DRAWN', slot: 99 } }); // fuera de rango
     c1.send('emote', { id: 99 }); // fuera de rango
-    await wait(80);
-    expect(box.errors.filter((e) => e.code === 'BAD_PAYLOAD').length).toBeGreaterThanOrEqual(3);
+    const badCount = (): number => box.errors.filter((e) => e.code === 'BAD_PAYLOAD').length;
+    await waitFor(() => badCount() >= 3, 5000);
+    expect(badCount()).toBeGreaterThanOrEqual(3);
 
     for (let i = 0; i < 15; i++) c1.send('ping', {});
-    await wait(120);
+    await waitFor(() => box.errors.some((e) => e.code === 'RATE_LIMITED'), 5000);
     expect(box.errors.some((e) => e.code === 'RATE_LIMITED')).toBe(true);
     await room.disconnect();
   }, 20000);
@@ -262,7 +272,7 @@ describe('sala Colyseus totem_room', () => {
     // Sin partida, el mensaje se responde con un error en vez de perderse.
     c1.send('rematch', {});
     await wait(40);
-    expect(b1.errors.some((e) => e.code === 'CANNOT_REMATCH')).toBe(true);
+    expect(b1.errors.some((e) => e.code === 'NOT_STARTED')).toBe(true);
 
     c1.send('startGame', {});
     await wait(60);
@@ -279,6 +289,259 @@ describe('sala Colyseus totem_room', () => {
     expect(b1.errors.map((e) => e.code)).not.toContain('NOT_HOST');
     await room.disconnect();
   }, 20000);
+
+  describe('rematch y resolveLastHuman (E16)', () => {
+    async function setup(seed: number) {
+      const clock = new FakeClock();
+      const room = await colyseus.createRoom('totem_room', { seed, clock });
+      const c1 = await colyseus.connectTo(room, { name: 'Ana' });
+      const b1 = listen(c1);
+      const c2 = await colyseus.connectTo(room, { name: 'Bea' });
+      const b2 = listen(c2);
+      for (const c of [c1, c2]) c.send('hello', { name: 'x', protocolVersion: 1 });
+      await wait(60);
+      c1.send('addBot', { kind: 'greedy' });
+      c1.send('configure', { config: { mode: 'classic', gameEndScore: 200 } });
+      await wait(40);
+      c1.send('startGame', {});
+      await wait(60);
+      clock.advance(11_000);
+      const session = (room as unknown as TotemRoom).sessionForTests;
+      expect(session.started).toBe(true);
+      return { room, clock, c1, c2, b1, b2, session };
+    }
+
+    it('rematch · el anfitrión reinicia con semilla nueva desde el fin forzado E16', async () => {
+      const { room, clock, c1, c2, b1, b2, session } = await setup(21);
+      await c2.leave();
+      await wait(80);
+      clock.advance(61_000);
+      await waitFor(() => b1.lastHuman.length > 0, 2000);
+      c1.send('resolveLastHuman', { choice: 'win' });
+      await waitFor(() => session.finishedByForfeit, 2000);
+
+      const seed0 = session.toReplay().seed;
+      const lobbiesBefore = b1.lobbies.length;
+      c1.send('rematch', {});
+      await waitFor(() => b1.lobbies.length > lobbiesBefore, 2000);
+      expect(b1.lobbies.at(-1)?.started).toBe(true);
+      expect(session.toReplay().seed).not.toBe(seed0);
+      expect(session.gameState?.phase).toBe('INITIAL_PEEK');
+      expect(b1.errors).toEqual([]);
+      expect(b2.errors).toEqual([]);
+      await room.disconnect();
+    });
+
+    it('rematch · un no anfitrión recibe NOT_HOST y la sesión no cambia', async () => {
+      const { room, c2, b2, session } = await setup(22);
+      const seed0 = session.toReplay().seed;
+      c2.send('rematch', {});
+      await waitFor(() => b2.errors.some((e) => e.code === 'NOT_HOST'), 2000);
+      expect(session.toReplay().seed).toBe(seed0);
+      await room.disconnect();
+    });
+
+    it('rematch · sin partida terminada devuelve GAME_NOT_FINISHED', async () => {
+      const { room, c1, b1 } = await setup(23);
+      c1.send('rematch', {});
+      await waitFor(() => b1.errors.length > 0, 2000);
+      expect(b1.errors.map((e) => e.code)).toEqual(['GAME_NOT_FINISHED']);
+      await room.disconnect();
+    });
+
+    it('resolveLastHuman win (E16) · todos los conectados reciben GAME_ENDED', async () => {
+      const { room, clock, c1, c2, b1, session } = await setup(24);
+      await c2.leave();
+      await wait(80);
+      clock.advance(61_000);
+      await waitFor(() => b1.lastHuman.length > 0, 2000);
+      expect(b1.lastHuman[0]?.bots).toBe(2);
+      c1.send('resolveLastHuman', { choice: 'win' });
+      await waitFor(() => b1.events.some((e) => e.e === 'GAME_ENDED'), 2000);
+      const ended = b1.events.find((e) => e.e === 'GAME_ENDED');
+      expect(ended).toMatchObject({ winner: 'p1' });
+      expect(session.finishedByForfeit).toBe(true);
+      await room.disconnect();
+    });
+
+    it('resolveLastHuman · con dos humanos NOT_LAST_HUMAN y payload inválido BAD_PAYLOAD', async () => {
+      const { room, c1, b1, session } = await setup(25);
+      c1.send('resolveLastHuman', { choice: 'win' });
+      c1.send('resolveLastHuman', { choice: 'x' });
+      await waitFor(() => b1.errors.length >= 2, 2000);
+      expect(b1.errors.map((e) => e.code)).toEqual(['NOT_LAST_HUMAN', 'BAD_PAYLOAD']);
+      expect(session.finishedByForfeit).toBe(false);
+      await room.disconnect();
+    });
+
+    it('resolveLastHuman continue (E16) · sin error ni cambios', async () => {
+      const { room, clock, c1, c2, b1, session } = await setup(26);
+      await c2.leave();
+      await wait(80);
+      clock.advance(61_000);
+      await waitFor(() => b1.lastHuman.length > 0, 2000);
+      c1.send('resolveLastHuman', { choice: 'continue' });
+      await wait(100);
+      expect(b1.errors).toEqual([]);
+      expect(session.finishedByForfeit).toBe(false);
+      await room.disconnect();
+    });
+  });
+
+  describe('replays por partida (#28)', () => {
+    let dir: string;
+    let prev: string | undefined;
+    beforeEach(async () => {
+      prev = process.env['REPLAY_DIR'];
+      dir = await mkdtemp(join(tmpdir(), 'totem-replay-'));
+      process.env['REPLAY_DIR'] = dir;
+    });
+    afterEach(async () => {
+      if (prev === undefined) delete process.env['REPLAY_DIR'];
+      else process.env['REPLAY_DIR'] = prev;
+      await rm(dir, { recursive: true, force: true });
+    });
+
+    const jsons = async (): Promise<string[]> =>
+      (await readdir(dir)).filter((f) => f.endsWith('.json')).sort();
+
+    async function setupRoom(seed: number, mode: 'classic' | 'quick' = 'classic') {
+      const clock = new FakeClock();
+      const room = await colyseus.createRoom('totem_room', { seed, clock });
+      const c1 = await colyseus.connectTo(room, { name: 'Ana' });
+      const b1 = listen(c1);
+      c1.send('hello', { name: 'x', protocolVersion: 1 });
+      await waitFor(() => !!b1.joined, 3000);
+      c1.send('addBot', { kind: 'greedy' });
+      if (mode === 'quick') c1.send('configure', { config: { mode } });
+      c1.send('startGame', {});
+      const session = (room as unknown as TotemRoom).sessionForTests;
+      await waitFor(() => session.started, 3000);
+      return { room, clock, c1, b1, session };
+    }
+
+    /** Espera a que haya `n` ficheros y todos parseen (readdir ve el fichero antes de que termine de escribirse). */
+    async function tryRead(): Promise<Map<string, ReplayFile> | undefined> {
+      try {
+        const m = new Map<string, ReplayFile>();
+        for (const f of await jsons()) {
+          m.set(f, JSON.parse(await readFile(join(dir, f), 'utf8')) as ReplayFile);
+        }
+        return m;
+      } catch {
+        return undefined; // fichero a medias: se reintenta
+      }
+    }
+
+    /** Espera a que haya `n` ficheros y todos parseen (readdir ve el fichero antes de que termine de escribirse). */
+    async function readReplays(n: number): Promise<Map<string, ReplayFile>> {
+      for (let i = 0; i < 250; i++) {
+        const m = await tryRead();
+        if (m?.size === n) return m;
+        await wait(20);
+      }
+      throw new Error(`readReplays: no hay ${n} ficheros legibles`);
+    }
+
+    const byGame = (m: Map<string, ReplayFile>, g: number): ReplayFile | undefined =>
+      [...m].find(([f]) => f.includes(`-g${g}-`))?.[1];
+
+    it('una partida, rematch y otra: 2 ficheros reproducibles con sus acciones; onDispose no duplica', async () => {
+      const { room, c1, b1, session } = await setupRoom(31);
+      c1.send('resolveLastHuman', { choice: 'win' });
+      await waitFor(() => session.finishedByForfeit, 2000);
+      await waitFor(() => b1.events.some((e) => e.e === 'GAME_ENDED'), 2000);
+      const game1 = session.toReplay();
+      c1.send('rematch', {});
+      await waitFor(() => !session.finishedByForfeit, 2000);
+      c1.send('resolveLastHuman', { choice: 'win' });
+      await waitFor(() => session.finishedByForfeit, 2000);
+      const game2 = session.toReplay();
+
+      const files = await readReplays(2);
+      const f1 = byGame(files, 1);
+      const f2 = byGame(files, 2);
+      expect(f1).toBeDefined();
+      expect(f2).toBeDefined();
+      expect(f1?.seed).toBe(game1.seed);
+      expect(f2?.seed).toBe(game2.seed);
+      expect(f1?.seed).not.toBe(f2?.seed);
+      expect(f1?.actions).toEqual(game1.actions);
+      expect(f2?.actions).toEqual(game2.actions);
+      for (const p of files.values()) expect(replay(p).ok).toBe(true);
+
+      await room.disconnect();
+      expect(await jsons()).toHaveLength(2);
+    });
+
+    it('GAME_END natural: deja el fichero -g1- sin esperar a rematch ni a cerrar la sala', async () => {
+      const { room, clock, session } = await setupRoom(35, 'quick');
+      for (let i = 0; i < 5000 && session.gameState?.phase !== 'GAME_END'; i++) {
+        clock.advance(1000);
+        if (i % 20 === 0) await wait(10);
+      }
+      expect(session.gameState?.phase).toBe('GAME_END');
+      const files = await readReplays(1);
+      const f1 = byGame(files, 1);
+      expect(f1?.finalPhase).toBe('GAME_END');
+      expect(replay(f1!).ok).toBe(true);
+      await room.disconnect();
+      expect(await jsons()).toHaveLength(1);
+    });
+
+    it('partida a medias al cerrar la sala: 1 fichero; sin partida: ninguno', async () => {
+      const { room } = await setupRoom(32);
+      await room.disconnect();
+      expect(await jsons()).toHaveLength(1);
+
+      const idle = await colyseus.createRoom('totem_room', { seed: 33, clock: new FakeClock() });
+      await idle.disconnect();
+      expect(await jsons()).toHaveLength(1);
+    });
+
+    it('rematch con la partida en curso falla y no impide volcar la partida al terminar', async () => {
+      const { room, c1, b1, session } = await setupRoom(36);
+      c1.send('rematch', {});
+      await waitFor(() => b1.errors.some((e) => e.code === 'GAME_NOT_FINISHED'), 3000);
+      expect(await jsons()).toHaveLength(0);
+      c1.send('resolveLastHuman', { choice: 'win' });
+      await waitFor(() => session.finishedByForfeit, 2000);
+      const expected = session.toReplay();
+      const files = await readReplays(1);
+      const f1 = byGame(files, 1);
+      expect(f1?.actions).toEqual(expected.actions);
+      expect(replay(f1!).ok).toBe(true);
+      await room.disconnect();
+    });
+
+    it('tras un fallo de escritura se siguen volcando las partidas posteriores (req. 7)', async () => {
+      const bad = join(dir, 'es-un-fichero');
+      await writeFile(bad, 'x');
+      process.env['REPLAY_DIR'] = bad;
+      const { room, c1, session } = await setupRoom(37);
+      c1.send('resolveLastHuman', { choice: 'win' });
+      await waitFor(() => session.finishedByForfeit, 2000);
+      await wait(100);
+      process.env['REPLAY_DIR'] = dir;
+      c1.send('rematch', {});
+      await waitFor(() => !session.finishedByForfeit, 2000);
+      c1.send('resolveLastHuman', { choice: 'win' });
+      await waitFor(() => session.finishedByForfeit, 2000);
+      const files = await readReplays(1);
+      expect(byGame(files, 2)).toBeDefined();
+      await room.disconnect();
+    });
+
+    it('fallo de escritura: no lanza ni cuelga la sala', async () => {
+      const bad = join(dir, 'es-un-fichero');
+      await writeFile(bad, 'x');
+      process.env['REPLAY_DIR'] = bad;
+      const { room, c1, session } = await setupRoom(34);
+      c1.send('resolveLastHuman', { choice: 'win' });
+      await waitFor(() => session.finishedByForfeit, 2000);
+      await expect(room.disconnect()).resolves.toBeUndefined();
+    });
+  });
 });
 
 async function waitFor(pred: () => boolean, timeoutMs: number): Promise<void> {
