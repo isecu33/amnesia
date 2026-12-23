@@ -147,8 +147,6 @@ export const HelloSchema = z.object({
   avatar: z.number().int().min(0).max(11).optional(),
   protocolVersion: z.number().int(),
 });
-export const CreateRoomSchema = z.object({ config: RoomConfigSchema.optional() });
-export const JoinRoomSchema = z.object({ code: z.string().length(5) });
 export const StartGameSchema = z.object({ bots: z.number().int().min(0).max(5).optional() });
 export const ActionMsgSchema = z.object({ a: ClientActionSchema });
 export const ReconnectSchema = z.object({ token: z.string().min(8).max(64) });
@@ -169,15 +167,12 @@ export const PingSchema = z.object({}).passthrough();
 
 export const C2S = {
   hello: HelloSchema,
-  createRoom: CreateRoomSchema,
-  joinRoom: JoinRoomSchema,
   configure: ConfigureSchema,
   addBot: AddBotSchema,
   startGame: StartGameSchema,
   action: ActionMsgSchema,
   rematch: RematchSchema,
   resolveLastHuman: ResolveLastHumanSchema,
-  reconnect: ReconnectSchema,
   emote: EmoteSchema,
   chooseSpecies: ChooseSpeciesSchema,
   ping: PingSchema,
