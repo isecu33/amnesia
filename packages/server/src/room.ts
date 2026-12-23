@@ -28,6 +28,10 @@ interface Conn {
   matchLimiter: RateLimiter;
 }
 
+/** Código de cierre de la aplicación (rango 4000+) para PROTOCOL_MISMATCH. */
+export const PROTOCOL_MISMATCH_CODE = 4426;
+const MISMATCH_MSG = `versión de protocolo ${PROTOCOL_VERSION} requerida`;
+
 export interface TotemRoomOptions {
   code?: string;
   seed?: number;
@@ -122,7 +126,16 @@ export class TotemRoom extends Room {
     // carrera con el registro de sus manejadores.
     this.onMessage(
       'hello',
-      guard('hello', (conn) => {
+      guard('hello', (conn, d: { name: string; avatar?: number; protocolVersion: number }) => {
+        if (d.protocolVersion !== PROTOCOL_VERSION) {
+          conn.client.send('err', { code: 'PROTOCOL_MISMATCH', msg: MISMATCH_MSG });
+          // Antes de salir: onLeave no debe marcar como desconectado un asiento ya liberado.
+          this.conns.delete(conn.playerId);
+          this.session.removeSeat(conn.playerId);
+          conn.client.leave();
+          return;
+        }
+        this.session.setAvatar(conn.playerId, d.avatar ?? 0);
         conn.client.send('joined', {
           playerId: conn.playerId,
           token: conn.token,

@@ -13,6 +13,7 @@ import { useStore } from '../state/store.js';
 import { describe, emoteSubtitle, resolveName } from '../state/subtitles.js';
 import { DICTS, fmt } from '../i18n/index.js';
 import { audio } from '../audio/audio.js';
+import { makeT } from '../i18n/index.js';
 import {
   MAX_RECONNECT_ATTEMPTS,
   backoffMs,
@@ -143,6 +144,7 @@ export async function tryReconnect(): Promise<boolean> {
       avatar: saved.avatar,
       code: saved.code,
       token: saved.token,
+      protocolVersion: PROTOCOL_VERSION,
     });
     resyncAfterReconnect();
     wire(room);
@@ -153,8 +155,9 @@ export async function tryReconnect(): Promise<boolean> {
     });
     useStore.getState().setConnection('online');
     return true;
-  } catch {
-    scheduleReconnect();
+  } catch (e) {
+    if (isVersionRejection(e)) rejectVersion();
+    else scheduleReconnect();
     return false;
   }
 }
@@ -168,7 +171,18 @@ export async function createRoom(
   const code = makeRoomCode();
   identity = { name, avatar, code };
   leavingOnPurpose = false;
-  room = await client.create('totem_room', { name, avatar, code });
+  try {
+    room = await client.create('totem_room', {
+      name,
+      avatar,
+      code,
+      protocolVersion: PROTOCOL_VERSION,
+    });
+  } catch (e) {
+    if (!isVersionRejection(e)) throw e;
+    rejectVersion();
+    return '';
+  }
   wire(room);
   room.send('hello', { name, avatar, protocolVersion: PROTOCOL_VERSION });
   if (Object.keys(config).length > 0) room.send('configure', { config });
@@ -181,7 +195,18 @@ export async function joinRoom(name: string, avatar = 0, code = ''): Promise<voi
   const client = new Client(WSS_URL);
   identity = { name, avatar, code };
   leavingOnPurpose = false;
-  room = await client.join('totem_room', { name, avatar, code });
+  try {
+    room = await client.join('totem_room', {
+      name,
+      avatar,
+      code,
+      protocolVersion: PROTOCOL_VERSION,
+    });
+  } catch (e) {
+    if (!isVersionRejection(e)) throw e;
+    rejectVersion();
+    return;
+  }
   wire(room);
   room.send('hello', { name, avatar, protocolVersion: PROTOCOL_VERSION });
   useStore.getState().setConnection('online');
