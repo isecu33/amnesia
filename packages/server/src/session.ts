@@ -33,6 +33,9 @@ import { makeBot, type Bot } from './bots.js';
 import { TelemetryCollector } from './telemetry.js';
 import type { Clock } from './clock.js';
 
+/** Pausa entre el fin de ronda y START_ROUND. Excepción a la regla 5: ver D-070. */
+const ROUND_END_PAUSE_MS = 3000;
+
 /** 16 bytes = 128 bits → 22 caracteres base64url. */
 const TOKEN_SECRET_BYTES = 16;
 
@@ -140,6 +143,12 @@ export class GameSession {
     });
     this.pushLobby();
     return { playerId, token };
+  }
+
+  /** Avatar anunciado en `hello`: solo en el lobby; no toca el animal reservado (D-045). */
+  setAvatar(playerId: string, avatar: number): void {
+    if (this.state) return;
+    this.seats = this.seats.map((s) => (s.playerId === playerId ? { ...s, avatar } : s));
   }
 
   /** Animal libre (D-045): el preferido si no está cogido, o el siguiente del elenco. */

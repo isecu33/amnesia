@@ -159,14 +159,34 @@ describe('D-042 · las animaciones largas nunca retrasan el Descarte Rápido', (
 });
 
 describe('P1 · ritmo de los efectos en la cola', () => {
-  const fail = (): GameEvent => ({ e: 'MATCH_FAIL', player: 'B', slot: 0, value: 3, penalty: 'card' });
-  const steal = (): GameEvent => ({ e: 'STEAL_WINDOW_OPENED', owner: 'A', effect: 'SPY', deadlineTick: 1 });
-  const reveal = (ttlMs = 3000): GameEvent => ({ e: 'PRIVATE_REVEAL', to: 'A', player: 'A', slot: 0, value: 4, ttlMs });
+  const fail = (): GameEvent => ({
+    e: 'MATCH_FAIL',
+    player: 'B',
+    slot: 0,
+    value: 3,
+    penalty: 'card',
+  });
+  const steal = (): GameEvent => ({
+    e: 'STEAL_WINDOW_OPENED',
+    owner: 'A',
+    effect: 'SPY',
+    deadlineTick: 1,
+  });
+  const reveal = (ttlMs = 3000): GameEvent => ({
+    e: 'PRIVATE_REVEAL',
+    to: 'A',
+    player: 'A',
+    slot: 0,
+    value: 4,
+    ttlMs,
+  });
 
-  it.each<GameEvent['e']>(['STEAL_WINDOW_OPENED', 'EFFECT_STOLEN', 'CHAIN_LINK', 'DOUBLE_DRAW_REJECTED'])(
-    '%s es urgente',
-    (k) => expect(URGENT_EVENTS).toContain(k),
-  );
+  it.each<GameEvent['e']>([
+    'STEAL_WINDOW_OPENED',
+    'EFFECT_STOLEN',
+    'CHAIN_LINK',
+    'DOUBLE_DRAW_REJECTED',
+  ])('%s es urgente', (k) => expect(URGENT_EVENTS).toContain(k));
 
   it('la ventana de robo no espera tras un fallo de 3 s', () => {
     const { p, played } = harness();

@@ -27,6 +27,13 @@ export default tseslint.config(
     languageOptions: { globals: { process: 'readonly', console: 'readonly' } },
   },
   {
+    // Scripts Node de captura del pipeline de rig (Playwright).
+    files: ['tools/rig/**/*.mjs'],
+    languageOptions: {
+      globals: { process: 'readonly', console: 'readonly', URLSearchParams: 'readonly' },
+    },
+  },
+  {
     // Regla de oro nº1: packages/core es PURO.
     files: ['packages/core/src/**/*.ts'],
     ignores: ['packages/core/src/**/*.test.ts'],

@@ -1,15 +1,17 @@
 /** Robustez de la sala: sola con bots, entrada sin validar, mensajes malformados. */
-import { Server } from 'colyseus';
 import { boot, type ColyseusTestServer } from '@colyseus/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { PROTOCOL_VERSION } from '@totem/protocol';
 import { TotemRoom } from './room.js';
+import { freePort } from './testPort.js';
 
 let colyseus: ColyseusTestServer;
 
 beforeAll(async () => {
-  const gameServer = new Server();
-  gameServer.define('totem_room', TotemRoom);
-  colyseus = await boot(gameServer, 2998);
+  colyseus = await boot(
+    { initializeGameServer: (gameServer) => void gameServer.define('totem_room', TotemRoom) },
+    await freePort(),
+  );
 });
 afterAll(async () => {
   await colyseus.shutdown();
@@ -35,7 +37,7 @@ describe('robustez de totem_room', () => {
     const room = await colyseus.createRoom('totem_room', { seed: 21 });
     const c1 = await colyseus.connectTo(room, { name: 'Ana' });
     const b1 = listen(c1);
-    c1.send('hello', { name: 'Ana', protocolVersion: 2 });
+    c1.send('hello', { name: 'Ana', protocolVersion: PROTOCOL_VERSION });
     await wait(60);
     c1.send('addBot', { kind: 'greedy' });
     await wait(30);
@@ -49,20 +51,21 @@ describe('robustez de totem_room', () => {
 
     const back = await colyseus.connectTo(room, { name: 'Ana', token });
     const b2 = listen(back);
-    back.send('hello', { name: 'Ana', protocolVersion: 2 });
+    back.send('hello', { name: 'Ana', protocolVersion: PROTOCOL_VERSION });
     await wait(100);
     expect(b2.joined?.playerId).toBe('p1');
     expect(session.seatList.find((s) => s.playerId === 'p1')?.controller).toBe('human');
     await room.disconnect();
   }, 20000);
 
-  it('un nombre que no es texto no tumba la entrada (options no pasan por zod)', async () => {
+  it('un nombre que no es texto se rechaza con BAD_JOIN sin tumbar la sala ni ocupar asiento', async () => {
     const room = await colyseus.createRoom('totem_room', { seed: 22 });
     const c1 = await colyseus.connectTo(room, { name: 12345 as unknown as string });
-    listen(c1);
-    await wait(60);
+    const b1 = listen(c1);
+    await wait(200);
     const session = (room as unknown as TotemRoom).sessionForTests;
-    expect(session.seatList[0]?.name).toBe('Invitado');
+    expect(b1.errors.map((e) => e.code)).toEqual(['BAD_JOIN']);
+    expect(session.seatList).toHaveLength(0);
     await room.disconnect();
   });
 
@@ -70,7 +73,7 @@ describe('robustez de totem_room', () => {
     const room = await colyseus.createRoom('totem_room', { seed: 23 });
     const c1 = await colyseus.connectTo(room, { name: 'Ana' });
     const b1 = listen(c1);
-    c1.send('hello', { name: 'Ana', protocolVersion: 2 });
+    c1.send('hello', { name: 'Ana', protocolVersion: PROTOCOL_VERSION });
     await wait(50);
     c1.send('action', { a: { t: 'SWAP_DRAWN' } }); // sin slot
     await wait(120);

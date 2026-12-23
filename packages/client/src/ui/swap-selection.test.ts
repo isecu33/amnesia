@@ -53,10 +53,14 @@ describe('Sustituir: elegir y confirmar (sin slot por defecto)', () => {
   });
 
   it('un clic en tu slot NO sustituye: solo se elige (confirmar es aparte)', () => {
-    const r = intentToAction(v, { kind: 'slot', player: 'me', slot: 1 }, {
-      peekPicks: [],
-      swapSource: null,
-    });
+    const r = intentToAction(
+      v,
+      { kind: 'slot', player: 'me', slot: 1 },
+      {
+        peekPicks: [],
+        swapSource: null,
+      },
+    );
     expect(r.action).toBeUndefined();
   });
 });

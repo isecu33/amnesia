@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { replay } from './replay.js';
 import type { ReplayFile } from './session.js';
 import type { GameEvent, PlayerView } from '@totem/core';
+import { PROTOCOL_VERSION } from '@totem/protocol';
 import { TotemRoom } from './room.js';
 import { freePort } from './testPort.js';
 import { FakeClock } from './clock.js';
@@ -36,11 +37,21 @@ interface Inbox {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function listen(client: any): Inbox {
-  const box: Inbox = { views: [], events: [], errors: [], lobbies: [], lastHuman: [] };
+  const box: Inbox = {
+    views: [],
+    events: [],
+    errors: [],
+    lobbies: [],
+    lastHuman: [],
+    joinedCount: 0,
+  };
   client.onMessage('view', (m: { v: PlayerView }) => box.views.push(m.v));
   client.onMessage('ev', (m: { e: GameEvent }) => box.events.push(m.e));
   client.onMessage('err', (m: { code: string }) => box.errors.push(m));
-  client.onMessage('joined', (m: { playerId: string; token: string }) => (box.joined = m));
+  client.onMessage('joined', (m: { playerId: string; token: string }) => {
+    box.joined = m;
+    box.joinedCount++;
+  });
   client.onMessage('lobbyState', (m: { started: boolean; seats: { avatar: number }[] }) =>
     box.lobbies.push(m),
   );
@@ -80,6 +91,22 @@ describe('sala Colyseus totem_room', () => {
     expect((room as unknown as TotemRoom).sessionForTests.seatList.length).toBe(0);
   });
 
+  it('hello con versión incorrecta en partida deja el asiento desconectado, no fantasma (E18)', async () => {
+    const room = await colyseus.createRoom('totem_room', { seed: 1 });
+    const c1 = await colyseus.connectTo(room, { name: 'Ana' });
+    const b1 = listen(c1);
+    c1.send('hello', { name: 'Ana', protocolVersion: PROTOCOL_VERSION });
+    c1.send('addBot', { kind: 'greedy' });
+    c1.send('startGame', {});
+    const session = (room as unknown as TotemRoom).sessionForTests;
+    await waitFor(() => session.started && b1.joined !== undefined, 5000);
+    c1.send('hello', { name: 'Ana', protocolVersion: PROTOCOL_VERSION + 1 });
+    await waitFor(() => session.seatList[0]?.connected === false, 5000);
+    expect(session.seatList).toHaveLength(2);
+    expect(session.seatList[0]?.connected).toBe(false);
+    await room.disconnect();
+  });
+
   it('avatar del hello aparece en lobbyState.seats', async () => {
     const room = await colyseus.createRoom('totem_room', { seed: 1 });
     const c1 = await colyseus.connectTo(room, { name: 'Ana' });
@@ -115,7 +142,7 @@ describe('sala Colyseus totem_room', () => {
     const b2 = listen(c2);
     const c3 = await colyseus.connectTo(room, { name: 'Caro' });
     const b3 = listen(c3);
-    for (const c of [c1, c2, c3]) c.send('hello', { name: 'x', protocolVersion: 1 });
+    for (const c of [c1, c2, c3]) c.send('hello', { name: 'x', protocolVersion: PROTOCOL_VERSION });
     await waitFor(() => !!b1.joined && !!b2.joined && !!b3.joined, 3000);
 
     expect(b1.joined?.playerId).toBe('p1');
@@ -209,7 +236,7 @@ describe('sala Colyseus totem_room', () => {
     const b1 = listen(c1);
     const c2 = await colyseus.connectTo(room, { name: 'Bea' });
     const b2 = listen(c2);
-    for (const c of [c1, c2]) c.send('hello', { name: 'x', protocolVersion: 1 });
+    for (const c of [c1, c2]) c.send('hello', { name: 'x', protocolVersion: PROTOCOL_VERSION });
     await wait(150);
     expect(b1.joinedCount).toBe(1);
     expect(b2.joinedCount).toBe(1);
@@ -224,7 +251,7 @@ describe('sala Colyseus totem_room', () => {
     listen(c1);
     const c2 = await colyseus.connectTo(room, { name: 'Bea' });
     const b2 = listen(c2);
-    for (const c of [c1, c2]) c.send('hello', { name: 'x', protocolVersion: 1 });
+    for (const c of [c1, c2]) c.send('hello', { name: 'x', protocolVersion: PROTOCOL_VERSION });
     await wait(80);
     const token = b2.joined?.token;
     c1.send('configure', { config: { initialPeekSeconds: 5, turnSeconds: 15, mode: 'quick' } });
@@ -235,7 +262,7 @@ describe('sala Colyseus totem_room', () => {
     await wait(120);
     const back = await colyseus.connectTo(room, { name: 'Bea', token });
     const b3 = listen(back);
-    back.send('hello', { name: 'Bea', protocolVersion: 1 });
+    back.send('hello', { name: 'Bea', protocolVersion: PROTOCOL_VERSION });
     await waitFor(() => b3.views.length > 0, 5000);
     await wait(150);
     expect(b3.joinedCount).toBe(1);
@@ -250,7 +277,7 @@ describe('sala Colyseus totem_room', () => {
     const b1 = listen(c1);
     const c2 = await colyseus.connectTo(room, { name: 'Bea' });
     const b2 = listen(c2);
-    for (const c of [c1, c2]) c.send('hello', { name: 'x', protocolVersion: 1 });
+    for (const c of [c1, c2]) c.send('hello', { name: 'x', protocolVersion: PROTOCOL_VERSION });
     await wait(80);
 
     const token = b2.joined?.token;
@@ -270,7 +297,7 @@ describe('sala Colyseus totem_room', () => {
     await wait(120);
     const back = await colyseus.connectTo(room, { name: 'Bea', token });
     const b3 = listen(back);
-    back.send('hello', { name: 'Bea', protocolVersion: 1 });
+    back.send('hello', { name: 'Bea', protocolVersion: PROTOCOL_VERSION });
     await waitFor(() => b3.views.length > 0, 5000);
 
     expect(b3.joined?.playerId).toBe('p2');
@@ -398,7 +425,7 @@ describe('sala Colyseus totem_room', () => {
       const b1 = listen(c1);
       const c2 = await colyseus.connectTo(room, { name: 'Bea' });
       const b2 = listen(c2);
-      for (const c of [c1, c2]) c.send('hello', { name: 'x', protocolVersion: 1 });
+      for (const c of [c1, c2]) c.send('hello', { name: 'x', protocolVersion: PROTOCOL_VERSION });
       await wait(60);
       c1.send('addBot', { kind: 'greedy' });
       c1.send('configure', { config: { mode: 'classic', gameEndScore: 200 } });
@@ -510,7 +537,7 @@ describe('sala Colyseus totem_room', () => {
       const room = await colyseus.createRoom('totem_room', { seed, clock });
       const c1 = await colyseus.connectTo(room, { name: 'Ana' });
       const b1 = listen(c1);
-      c1.send('hello', { name: 'x', protocolVersion: 1 });
+      c1.send('hello', { name: 'x', protocolVersion: PROTOCOL_VERSION });
       await waitFor(() => !!b1.joined, 3000);
       c1.send('addBot', { kind: 'greedy' });
       if (mode === 'quick') c1.send('configure', { config: { mode } });
@@ -650,8 +677,10 @@ describe('onJoin: validación zod', () => {
     // Un cliente válido mantiene viva la sala (autoDispose al quedar vacía).
     const first = await colyseus.connectTo(room, { name: 'Ana' });
     const b1 = listen(first);
+    first.send('hello', { name: 'x', protocolVersion: PROTOCOL_VERSION });
     const bad = await colyseus.connectTo(room, { name: 123 });
     const bb = listen(bad);
+    bad.send('hello', { name: 'x', protocolVersion: PROTOCOL_VERSION });
     await wait(200);
     expect(bb.errors.map((e) => e.code)).toContain('BAD_JOIN');
     expect(bb.joined).toBeUndefined();
@@ -659,6 +688,7 @@ describe('onJoin: validación zod', () => {
     // La sala sigue viva y el rechazado no consumió asiento.
     const next = await colyseus.connectTo(room, { name: 'Bea' });
     const b2 = listen(next);
+    next.send('hello', { name: 'x', protocolVersion: PROTOCOL_VERSION });
     await wait(200);
     expect(b2.joined?.playerId).toBe('p2');
     await room.disconnect();
@@ -673,6 +703,7 @@ describe('onJoin: validación zod', () => {
     const room = await colyseus.createRoom('totem_room', { seed: 1 });
     const c = await colyseus.connectTo(room, opts);
     const b = listen(c);
+    c.send('hello', { name: 'x', protocolVersion: PROTOCOL_VERSION });
     await wait(200);
     expect(b.errors.map((e) => e.code)).toContain('BAD_JOIN');
     expect(b.joined).toBeUndefined();
@@ -686,6 +717,7 @@ describe('onJoin: validación zod', () => {
     const room = await colyseus.createRoom('totem_room', { seed: 1 });
     const c = await colyseus.connectTo(room, opts);
     const b = listen(c);
+    c.send('hello', { name: 'x', protocolVersion: PROTOCOL_VERSION });
     await wait(200);
     expect(b.errors).toEqual([]);
     expect(b.joined?.playerId).toBe('p1');

@@ -1,5 +1,5 @@
 /** Sala Colyseus `totem_room` — adaptador fino sobre GameSession (docs/02 §4.2). */
-import { Room, type Client } from '@colyseus/core';
+import { Room, ServerError, type Client } from '@colyseus/core';
 import { z } from 'zod';
 import { JOIN_LIMITS, JOIN_REJECT_DELAY_MS } from '@totem/core';
 import {
@@ -14,9 +14,9 @@ import { GameSession, type ReplayFile, type Sink } from './session.js';
 import { makeRoomCode } from './codes.js';
 import { realClock, type Clock } from './clock.js';
 
-// Las claves desconocidas (avatar, code) se ignoran a propósito.
+// `avatar` se sanea aparte; `protocolVersion` se comprueba en onAuth; el resto se ignora.
 const JoinOptionsSchema = z.object({
-  name: z.string().min(JOIN_LIMITS.nameMin).max(JOIN_LIMITS.nameMax).optional(),
+  name: z.string().trim().min(JOIN_LIMITS.nameMin).max(JOIN_LIMITS.nameMax).optional(),
   token: z.string().min(JOIN_LIMITS.tokenMin).max(JOIN_LIMITS.tokenMax).optional(),
 });
 
@@ -122,20 +122,19 @@ export class TotemRoom extends Room {
       };
 
     // `hello` es el primer mensaje del cliente (docs/02 §4.1): responde con su
-    // identidad y token y es el único emisor de `joined`. Así el cliente controla cuándo recibe `joined` y no hay
-    // carrera con el registro de sus manejadores.
+    // identidad y token y es el único emisor de `joined`. Así el cliente controla
+    // cuándo lo recibe y no hay carrera con el registro de sus manejadores.
     this.onMessage(
       'hello',
       guard('hello', (conn, d: { name: string; avatar?: number; protocolVersion: number }) => {
         if (d.protocolVersion !== PROTOCOL_VERSION) {
           conn.client.send('err', { code: 'PROTOCOL_MISMATCH', msg: MISMATCH_MSG });
-          // Antes de salir: onLeave no debe marcar como desconectado un asiento ya liberado.
-          this.conns.delete(conn.playerId);
-          this.session.removeSeat(conn.playerId);
+          // En el lobby libera el asiento; en partida lo reserva con la gracia normal (E18).
+          this.dropConn(conn);
           conn.client.leave();
           return;
         }
-        this.session.setAvatar(conn.playerId, d.avatar ?? 0);
+        if (d.avatar !== undefined) this.session.setAvatar(conn.playerId, d.avatar);
         conn.client.send('joined', {
           playerId: conn.playerId,
           token: conn.token,
@@ -228,11 +227,27 @@ export class TotemRoom extends Room {
     return undefined;
   }
 
-  override onJoin(
-    client: Client,
-    options: { name?: string; token?: string; avatar?: unknown } = {},
-  ): void {
-    if (options.token) {
+  /** Rechazo previo al join: el cliente recibe el código en la excepción de `join`/`create`. */
+  override onAuth(_client: Client, options: { protocolVersion?: unknown } = {}): boolean {
+    if (options.protocolVersion !== undefined && options.protocolVersion !== PROTOCOL_VERSION)
+      throw new ServerError(PROTOCOL_MISMATCH_CODE, 'PROTOCOL_MISMATCH');
+    return true;
+  }
+
+  override onJoin(client: Client, options: { avatar?: unknown } = {}): void {
+    const parsed = JoinOptionsSchema.safeParse(options ?? {});
+    if (!parsed.success) {
+      const msg = parsed.error.issues[0]?.message ?? 'opciones inválidas';
+      // Diferido: dentro de onJoin el cliente aún no tiene manejadores, y un
+      // leave() inmediato destruye su sala antes de leer `err`.
+      this.srvClock.setTimeout(() => {
+        client.send('err', { code: 'BAD_JOIN', msg });
+        client.leave();
+      }, JOIN_REJECT_DELAY_MS);
+      return;
+    }
+    const { name, token } = parsed.data;
+    if (token) {
       // El asiento se busca ANTES de reconectar: la conexión tiene que estar
       // registrada cuando la sesión mande el snapshot, o el `view` se pierde.
       const playerId = this.session.seatByToken(token);
@@ -242,7 +257,7 @@ export class TotemRoom extends Room {
         return;
       }
     }
-    const r = this.session.addHuman(safeName(options.name), safeAvatar(options.avatar));
+    const r = this.session.addHuman(name ?? 'Invitado', safeAvatar(options.avatar));
     if ('error' in r) {
       client.send('err', { code: r.error, msg: 'no se pudo entrar' });
       client.leave();
@@ -265,7 +280,10 @@ export class TotemRoom extends Room {
 
   override onLeave(client: Client): void {
     const conn = this.connOf(client);
-    if (!conn) return;
+    if (conn) this.dropConn(conn);
+  }
+
+  private dropConn(conn: Conn): void {
     this.conns.delete(conn.playerId);
     this.session.setDisconnected(conn.playerId);
     this.scheduleEmptyCheck();
@@ -298,12 +316,6 @@ export class TotemRoom extends Room {
   get sessionForTests(): GameSession {
     return this.session;
   }
-}
-
-/** Los `options` de entrada no pasan por zod: el nombre se sanea aquí. */
-function safeName(v: unknown): string {
-  const name = typeof v === 'string' ? v.trim().slice(0, 24) : '';
-  return name === '' ? 'Invitado' : name;
 }
 
 /** El avatar del cliente solo es una preferencia: cualquier valor raro cae en 0. */

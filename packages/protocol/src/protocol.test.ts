@@ -19,7 +19,8 @@ import {
 } from './index.js';
 
 describe('versión de protocolo', () => {
-  it('es 2 (reglas v2, mapId D-044 y chooseSpecies D-045)', () => expect(PROTOCOL_VERSION).toBe(2));
+  it('es 3 (C2S sin createRoom, joinRoom ni reconnect, D-073)', () =>
+    expect(PROTOCOL_VERSION).toBe(3));
 });
 
 describe('acciones de cliente', () => {
@@ -114,7 +115,7 @@ describe('parseC2S', () => {
     expect(parseC2S('addBot', { kind: 'ninja' }).ok).toBe(false);
   });
 
-  it('ya no acepta createRoom, joinRoom ni reconnect (D-023)', () => {
+  it('ya no acepta createRoom, joinRoom ni reconnect (D-073)', () => {
     for (const k of ['createRoom', 'joinRoom', 'reconnect']) {
       const r = parseC2S(k as 'hello', {});
       expect(r.ok).toBe(false);
@@ -127,6 +128,7 @@ describe('parseC2S', () => {
       [
         'action',
         'addBot',
+        'chooseSpecies',
         'configure',
         'emote',
         'hello',
@@ -191,13 +193,13 @@ describe('mapa de sala (D-044)', () => {
     expect(parseC2S('configure', { config: { mapId: 'castle' } }).ok).toBe(false);
   });
 
-  it('mapId es opcional y viaja en configure y createRoom', () => {
+  it('mapId es opcional y viaja en configure', () => {
     expect(RoomConfigSchema.safeParse({}).success).toBe(true);
     expect(parseC2S('configure', { config: { mapId: 'frozen-cave' } })).toMatchObject({
       ok: true,
       data: { config: { mapId: 'frozen-cave' } },
     });
-    expect(parseC2S('createRoom', { config: { mapId: 'random' } }).ok).toBe(true);
+    expect(parseC2S('configure', { config: { mapId: 'random' } }).ok).toBe(true);
   });
 
   it('resolveMapChoice: sin elección, el mapa por defecto sin consumir azar', () => {

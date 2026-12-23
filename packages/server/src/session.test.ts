@@ -3,8 +3,7 @@ import { GameSession, type Sink } from './session.js';
 import { FakeClock } from './clock.js';
 import { CODE_ALPHABET, isValidRoomCode, makeRoomCode } from './codes.js';
 import { replay } from './replay.js';
-import type { GameEvent, PlayerView } from '@totem/core';
-import { ReconnectSchema } from '@totem/protocol';
+import { JOIN_LIMITS, type GameEvent, type PlayerView } from '@totem/core';
 
 interface Captured {
   sent: { to: string; type: string; payload: unknown }[];
@@ -78,6 +77,24 @@ describe('lobby', () => {
     const names = session.seatList.filter((x) => x.controller === 'bot').map((x) => x.name);
     expect(names).toEqual(['Bot listo 1', 'Bot torpe 2']);
     for (const n of names) expect(n).not.toMatch(/^(Zorro|Ratón)/);
+  });
+
+  it('setAvatar en lobby cambia el avatar y seatList lo refleja', () => {
+    const { session } = harness({ humans: 2 });
+    session.setAvatar('p2', 7);
+    expect(session.seatList.map((s) => s.avatar)).toEqual([0, 7]);
+  });
+
+  it('setAvatar tras start() no lo cambia', () => {
+    const { session } = harness({ humans: 2 });
+    session.start();
+    session.setAvatar('p1', 9);
+    expect(session.seatList[0]?.avatar).toBe(0);
+  });
+
+  it('setAvatar con playerId desconocido no lanza', () => {
+    const { session } = harness({ humans: 1 });
+    expect(() => session.setAvatar('nadie', 3)).not.toThrow();
   });
 
   it('rechaza entrar con la sala llena o la partida empezada', () => {
@@ -449,13 +466,13 @@ describe('token de reconexión (E18)', () => {
       return r.token;
     });
 
-  it('secreto de 22 caracteres base64url y token <= 64 que cumple ReconnectSchema', () => {
+  it('secreto de 22 caracteres base64url y token dentro de JOIN_LIMITS', () => {
     const { tokens } = harness({ humans: 6 });
     expect(tokens).toHaveLength(6);
     for (const token of tokens) {
       expect(secretOf(token)).toMatch(/^[A-Za-z0-9_-]{22}$/);
-      expect(token.length).toBeLessThanOrEqual(64);
-      expect(ReconnectSchema.safeParse({ token }).success).toBe(true);
+      expect(token.length).toBeGreaterThanOrEqual(JOIN_LIMITS.tokenMin);
+      expect(token.length).toBeLessThanOrEqual(JOIN_LIMITS.tokenMax);
     }
   });
 

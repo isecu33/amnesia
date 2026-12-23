@@ -13,7 +13,6 @@ import { useStore } from '../state/store.js';
 import { describe, emoteSubtitle, resolveName } from '../state/subtitles.js';
 import { DICTS, fmt } from '../i18n/index.js';
 import { audio } from '../audio/audio.js';
-import { makeT } from '../i18n/index.js';
 import {
   MAX_RECONNECT_ATTEMPTS,
   backoffMs,
@@ -76,7 +75,10 @@ function wire(r: Room): void {
     s.addLog(emoteSubtitle(resolveName(m.player, s.names, s.lobby?.seats, s.lang), m.id, s.lang));
   });
   r.onMessage('lastHuman', (m: { bots: number }) => st().setLastHumanOffer(m.bots));
-  r.onMessage('err', (m: { code: string; msg: string }) => showError(`${m.code}: ${m.msg}`));
+  r.onMessage('err', (m: { code: string; msg: string }) => {
+    if (m.code === 'PROTOCOL_MISMATCH') rejectVersion();
+    else showError(`${m.code}: ${m.msg}`);
+  });
   r.onMessage('pong', () => undefined);
   r.onLeave(() => {
     // Un onLeave tardío de una sala vieja no debe tumbar la nueva ni reconectar.
@@ -90,13 +92,33 @@ function wire(r: Room): void {
 
 /** Lo que se ve de un error del servidor antes de apagarse. */
 export const ERROR_SHOW_MS = 3000;
+/** El aviso de versión es una instrucción accionable: se deja más tiempo. */
+export const VERSION_ERROR_SHOW_MS = 8000;
 
-/** Muestra el error y lo apaga a los ERROR_SHOW_MS, salvo que ya lo haya sustituido otro más nuevo. */
-export function showError(msg: string): void {
+/** Muestra el error y lo apaga a los `ms`, salvo que ya lo haya sustituido otro más nuevo. */
+export function showError(msg: string, ms = ERROR_SHOW_MS): void {
   useStore.getState().setError(msg);
   setTimeout(() => {
     if (useStore.getState().error === msg) useStore.getState().setError(undefined);
-  }, ERROR_SHOW_MS);
+  }, ms);
+}
+
+/** El servidor rechaza con ServerError('PROTOCOL_MISMATCH') en `join`/`create`. */
+function isVersionRejection(e: unknown): boolean {
+  return e instanceof Error && e.message === 'PROTOCOL_MISMATCH';
+}
+
+/** Rechazo terminal: sin reconexión, sin sesión guardada, de vuelta a inicio. */
+function rejectVersion(): void {
+  leavingOnPurpose = true;
+  if (retryHandle) clearTimeout(retryHandle);
+  attempts = 0;
+  clearSession();
+  room = undefined;
+  const s = useStore.getState();
+  s.setConnection('offline');
+  s.setScreen('home');
+  showError(DICTS[s.lang].protocolMismatch, VERSION_ERROR_SHOW_MS);
 }
 
 /**

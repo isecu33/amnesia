@@ -161,7 +161,8 @@ export class CardSet {
     this.frames.renderOrder = -1;
     this.highlightColor = highlightColor;
     this.frameTone = new Uint8Array(capacity);
-    for (let i = 0; i < capacity; i++) this.frames.setColorAt(i, this.tmpColor.setHex(highlightColor));
+    for (let i = 0; i < capacity; i++)
+      this.frames.setColorAt(i, this.tmpColor.setHex(highlightColor));
     // Carta elegida: marco intenso (más ancho que el de «seleccionable») y flecha «aquí».
     const selGeo = new THREE.PlaneGeometry(CARD_SIZE.w + 0.075, CARD_SIZE.d + 0.075);
     selGeo.rotateX(-Math.PI / 2);
@@ -298,7 +299,8 @@ export class CardSet {
         this.tmpPos.y -= 0.004;
         this.tmp.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
         this.frames.setMatrixAt(h.index, this.tmp);
-        const tone = h.key.startsWith(cardHighlight.ownPrefix) && cardHighlight.ownPrefix !== '' ? 1 : 0;
+        const tone =
+          h.key.startsWith(cardHighlight.ownPrefix) && cardHighlight.ownPrefix !== '' ? 1 : 0;
         if (this.frameTone[h.index] !== tone) {
           this.frameTone[h.index] = tone;
           this.frames.setColorAt(

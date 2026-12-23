@@ -59,7 +59,7 @@ function makeProps(animal: Animal): THREE.Group {
   for (const lx of [-1, 1]) {
     for (const lz of [TABLE_EDGE + 0.05, TABLE_EDGE + TABLE_DEPTH - 0.05]) {
       const leg = new THREE.Mesh(new THREE.BoxGeometry(0.05, TABLE_H, 0.05), wood);
-      leg.position.set(lx * (SPACING * 0.95 / 2 - 0.05), TABLE_H / 2 - 0.02, lz);
+      leg.position.set(lx * ((SPACING * 0.95) / 2 - 0.05), TABLE_H / 2 - 0.02, lz);
       g.add(leg);
     }
   }
@@ -71,7 +71,11 @@ function makeProps(animal: Animal): THREE.Group {
   // Carta boca arriba delante de la mano derecha del personaje (-X en su espacio; en pantalla, a la izquierda).
   const card = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.004, 0.13), cardMat);
   card.name = 'card';
-  card.position.set(CARD_X, TABLE_H + 0.003, ON_TABLE.has(animal) ? TABLE_EDGE + TABLE_DEPTH / 2 + 0.2 : CARD_FWD);
+  card.position.set(
+    CARD_X,
+    TABLE_H + 0.003,
+    ON_TABLE.has(animal) ? TABLE_EDGE + TABLE_DEPTH / 2 + 0.2 : CARD_FWD,
+  );
   g.add(card);
   return g;
 }
@@ -111,7 +115,11 @@ let showBones = query.get('bones') === '1';
 let loop = true;
 /** Instante fijo (s) para capturas deterministas; null = reproducción normal. */
 const fixedT = query.has('t') ? Number(query.get('t')) : null;
-const VIEWS: Record<string, readonly [number, number]> = { frente: [0, 1], lado: [1, 0], '34': [0.7, 0.7] };
+const VIEWS: Record<string, readonly [number, number]> = {
+  frente: [0, 1],
+  lado: [1, 0],
+  '34': [0.7, 0.7],
+};
 const view = VIEWS[query.get('view') ?? ''];
 
 function frame(): void {
@@ -124,7 +132,11 @@ function frame(): void {
     e.props.visible = i >= 0;
     e.skeleton.visible = i >= 0 && showBones;
     e.props.position.x = x;
-    e.root.position.set(x, ON_TABLE.has(e.animal) ? TABLE_H : 0, ON_TABLE.has(e.animal) ? TABLE_EDGE + TABLE_DEPTH / 2 : 0);
+    e.root.position.set(
+      x,
+      ON_TABLE.has(e.animal) ? TABLE_H : 0,
+      ON_TABLE.has(e.animal) ? TABLE_EDGE + TABLE_DEPTH / 2 : 0,
+    );
   }
   const width = n > 1 ? n * SPACING : 1.6;
   const dist = Math.max(width / (2 * Math.tan((camera.fov * camera.aspect * Math.PI) / 360)), 2.2);
@@ -183,19 +195,39 @@ function group(...items: HTMLElement[]): HTMLElement {
 }
 
 group(
-  button('todos', () => ((focus = 'todos'), frame()), () => focus === 'todos'),
+  button(
+    'todos',
+    () => ((focus = 'todos'), frame()),
+    () => focus === 'todos',
+  ),
   ...ANIMALS.map((a) =>
-    button(a, () => ((focus = a), frame()), () => focus === a),
+    button(
+      a,
+      () => ((focus = a), frame()),
+      () => focus === a,
+    ),
   ),
 );
 group(
   ...CLIPS.map((c) =>
-    button(c, () => ((clip = c), play()), () => clip === c),
+    button(
+      c,
+      () => ((clip = c), play()),
+      () => clip === c,
+    ),
   ),
 );
 group(
-  button('esqueleto', () => ((showBones = !showBones), frame()), () => showBones),
-  button('bucle', () => ((loop = !loop), play()), () => loop),
+  button(
+    'esqueleto',
+    () => ((showBones = !showBones), frame()),
+    () => showBones,
+  ),
+  button(
+    'bucle',
+    () => ((loop = !loop), play()),
+    () => loop,
+  ),
   button('reiniciar', play, () => false),
 );
 refresh();
@@ -250,7 +282,11 @@ function carryCard(e: Entry): void {
   const t = action.time;
   const carrying = clip === 'coger_carta' && t > CARRY_FROM && t < CARRY_TO;
   if (!carrying) {
-    card.position.set(CARD_X, TABLE_H + 0.003, ON_TABLE.has(e.animal) ? TABLE_EDGE + TABLE_DEPTH / 2 + 0.2 : CARD_FWD);
+    card.position.set(
+      CARD_X,
+      TABLE_H + 0.003,
+      ON_TABLE.has(e.animal) ? TABLE_EDGE + TABLE_DEPTH / 2 + 0.2 : CARD_FWD,
+    );
     card.rotation.set(0, 0, 0);
     return;
   }
