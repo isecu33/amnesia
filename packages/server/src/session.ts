@@ -370,7 +370,7 @@ export class GameSession {
             }
             this.afterChange();
           }
-        }, 3000),
+        }, ROUND_END_PAUSE_MS),
       );
     }
   }
