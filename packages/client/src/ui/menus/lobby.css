@@ -1,0 +1,332 @@
+/* ======================================================================
+   Sala: código para compartir y asientos | tu tótem y reglas.
+   ====================================================================== */
+.home.lobby {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+  max-width: 1080px;
+}
+.lobby-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-width: 0;
+}
+@media (min-width: 700px) {
+  .home.lobby {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: stretch;
+  }
+  .lobby-col > :last-child {
+    flex: 1;
+  }
+}
+.room-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.count-chip {
+  font: 700 14px/1 var(--font-menu);
+  color: var(--text-muted);
+}
+
+/* --- Entrada de papel: el código es lo primero que se comparte ------- */
+.ticket {
+  --stub: 148px;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--stub);
+  color: var(--ink-dark);
+  background:
+    repeating-linear-gradient(0deg, transparent 0 3px, rgba(110, 75, 42, 0.06) 3px 4px),
+    var(--ivory);
+  box-shadow:
+    0 0 0 3px var(--ink-dark),
+    6px 6px 0 3px rgba(0, 0, 0, 0.45);
+}
+/* Muescas del troquel, sobre la línea de puntos. */
+.ticket::before,
+.ticket::after {
+  content: '';
+  position: absolute;
+  right: calc(var(--stub) - 8px);
+  width: 16px;
+  height: 8px;
+  background: var(--ink-dark);
+}
+.ticket::before {
+  top: 0;
+}
+.ticket::after {
+  bottom: 0;
+}
+.ticket-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+}
+.ticket-label {
+  font: 700 14px/1.2 var(--font-menu);
+  color: var(--wood);
+}
+.ticket .code {
+  width: fit-content;
+  padding: 0;
+  font: 900 44px/1 var(--font-menu);
+  letter-spacing: 0.16em;
+  white-space: nowrap;
+  color: var(--ink-dark);
+  background: none;
+  cursor: copy;
+  user-select: all;
+}
+.ticket.copied {
+  animation: stamp 0.28s steps(3, end);
+}
+.ticket-stub {
+  display: grid;
+  place-items: center;
+  padding: var(--space-3);
+  border-left: 3px dashed var(--wood);
+}
+.ticket-copy {
+  --btn-face: var(--wood);
+  --btn-hi: var(--wood-light);
+  --btn-lo: #4a321d;
+  --btn-edge: var(--ink-dark);
+  width: 100%;
+}
+.ticket-copy.ok {
+  --btn-face: var(--mystic);
+  --btn-hi: #b8f2e3;
+  --btn-lo: #3d9c86;
+  --btn-ink: var(--ink-dark);
+}
+.share-line {
+  font: 600 14px/1.3 var(--font-menu);
+  color: #5a3a22;
+}
+.share-line.danger {
+  color: #96262b;
+}
+
+/* --- Asientos: rejilla de tamaño FIJO, nada se mueve al llegar alguien */
+.bot-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}
+.seats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-2);
+  margin: 0;
+  flex: 1;
+  grid-auto-rows: 1fr;
+  padding: var(--space-1) 0 0;
+  list-style: none;
+}
+.seat-card {
+  --accent: var(--mystic);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 112px;
+  padding: var(--space-2) 6px var(--space-1);
+  text-align: center;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 14%, var(--bg)), var(--bg));
+  border: 3px solid var(--surface-3);
+  box-shadow: inset -3px -3px 0 var(--surface-0);
+  animation: seat-in 0.26s steps(3, end) both;
+}
+.seat-card .portrait {
+  width: 48px;
+  height: 48px;
+  flex: none;
+}
+.seat-card.me {
+  border-color: var(--accent);
+}
+.seat-card.offline .portrait {
+  opacity: 0.5;
+  filter: grayscale(1);
+}
+.seat-card.offline .seat-name {
+  color: var(--text-muted);
+}
+.seat-card.open {
+  background: rgba(13, 10, 22, 0.4);
+  border-style: dashed;
+  border-color: var(--line);
+  box-shadow: none;
+  color: var(--text-muted);
+  animation: none;
+}
+.seat-card.open .seat-name {
+  font-weight: 600;
+}
+.seat-ghost {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border: 2px dashed var(--line-strong);
+}
+.seat-name {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.seat-tags {
+  display: flex;
+  gap: var(--space-1);
+  min-height: 18px;
+}
+.crown {
+  position: absolute;
+  top: -12px;
+  left: 50%;
+  width: 27px;
+  height: 18px;
+  margin-left: -13px;
+  fill: var(--candle);
+  shape-rendering: crispEdges;
+  filter: drop-shadow(0 2px 0 var(--ink-dark));
+}
+.tag {
+  padding: 1px 6px;
+  font: 700 12px/1.3 var(--font-menu);
+  color: var(--ivory);
+  background: var(--surface-3);
+}
+.tag.off {
+  color: var(--ink-dark);
+  background: var(--danger);
+}
+.you-mark {
+  font-style: normal;
+  font-weight: 600;
+  color: var(--mystic);
+}
+
+/* --- Tu tótem y reglas ----------------------------------------------- */
+.totem-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+.config-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-4);
+}
+.stepper {
+  display: grid;
+  grid-template-columns: var(--tap) minmax(0, 1fr) var(--tap);
+}
+.stepper .pixel-input {
+  padding-inline: 4px;
+  text-align: center;
+  border-inline-width: 0;
+  appearance: textfield;
+}
+.stepper .pixel-input:focus-visible {
+  z-index: 1;
+}
+.stepper .pixel-input::-webkit-inner-spin-button {
+  appearance: none;
+}
+.stepper-btn {
+  min-height: var(--tap);
+  margin: 0;
+  padding: 0;
+  --depth: 0px;
+}
+.stepper-btn:hover:not(:disabled),
+.stepper-btn:active:not(:disabled) {
+  --depth: 0px;
+  transform: none;
+}
+.stepper-btn[aria-disabled='true'],
+.stepper .pixel-input:disabled {
+  --btn-ink: var(--ink-disabled);
+  color: var(--ink-disabled);
+  background: #1d1828;
+  cursor: not-allowed;
+}
+.stepper-btn:focus-visible {
+  z-index: 2;
+  outline-offset: 2px;
+}
+.rules-summary {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-2) var(--space-5);
+  margin: 0;
+}
+.rules-summary dt {
+  color: var(--text-muted);
+}
+.rules-summary dd {
+  margin: 0;
+  font-weight: 800;
+}
+
+/* --- Responsive ------------------------------------------------- */
+@media (max-width: 480px) {
+  .ticket {
+    --stub: 112px;
+  }
+  .ticket-main {
+    padding-inline: var(--space-3);
+  }
+  .ticket .code {
+    font-size: 36px;
+    letter-spacing: 0.1em;
+  }
+  .ticket-stub {
+    padding: var(--space-2);
+  }
+  .config-grid {
+    gap: var(--space-3) var(--space-2);
+  }
+}
+@media (max-height: 800px) {
+  .home.lobby {
+    padding-block: var(--space-2) var(--space-4);
+  }
+  .home.lobby,
+  .lobby-col {
+    gap: var(--space-4);
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .ticket {
+    --stub: 112px;
+  }
+  .ticket-main {
+    padding: var(--space-2) var(--space-3);
+  }
+  .ticket .code {
+    font-size: 34px;
+    letter-spacing: 0.12em;
+  }
+  .seat-card {
+    min-height: 96px;
+  }
+  .seat-card .portrait,
+  .totem-grid .portrait {
+    width: 32px;
+    height: 32px;
+  }
+}

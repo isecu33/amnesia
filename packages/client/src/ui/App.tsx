@@ -15,6 +15,10 @@ import { tryReconnect } from '../net/client.js';
 import { RotateHint } from './title/RotateHint.js';
 import { useReducedMotion } from './title/motion.js';
 import './styles.css';
+import './menus/base.css';
+import './menus/home.css';
+import './menus/lobby.css';
+import './menus/score.css';
 
 export function App(): JSX.Element {
   const screen = useStore((s) => s.screen);
@@ -90,7 +94,8 @@ export function App(): JSX.Element {
       {screen === 'score' ? <Score /> : null}
       {screen === 'tutorial' ? <TutorialScreen /> : null}
       {showSettings ? <SettingsPanel onClose={() => setShowSettings(false)} /> : null}
-      <RotateHint text={t('rotateDevice')} />
+      {/* Los menús funcionan en vertical; solo mesa y tutorial piden girar (D-077). */}
+      {screen === 'table' || screen === 'tutorial' ? <RotateHint text={t('rotateDevice')} /> : null}
     </div>
   );
 }

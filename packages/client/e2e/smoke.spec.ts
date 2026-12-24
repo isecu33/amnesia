@@ -64,3 +64,32 @@ test('la escena de depuración de VFX dispara las secuencias', async ({ page }) 
   await expect(buttons).toHaveCount(17);
   await buttons.first().click();
 });
+
+/** D-077: los menús valen en vertical y sin desborde horizontal; la decisión siempre a la vista. */
+for (const [width, height] of [
+  [1440, 900],
+  [1024, 768],
+  [812, 375],
+  [375, 812],
+] as const) {
+  test(`menús con teclado y sin desbordes a ${width}x${height}`, async ({ page }) => {
+    const overflow = (): Promise<number> =>
+      page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    await expect(page.getByRole('button', { name: /^(Jugar|Play)$/ })).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
+    await page.getByRole('textbox').first().fill('Maximiliana de los Ríos');
+    await expect(page.getByRole('button', { name: /Crear sala|Create room/ })).toBeInViewport({
+      ratio: 1,
+    });
+    expect(await overflow()).toBeLessThanOrEqual(0);
+    await page.keyboard.press('Enter');
+    await expect(page.locator('code.code')).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('button', { name: /Empezar partida|Start game/ })).toBeInViewport({
+      ratio: 1,
+    });
+    expect(await overflow()).toBeLessThanOrEqual(0);
+  });
+}

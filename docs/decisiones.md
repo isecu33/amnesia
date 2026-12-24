@@ -509,3 +509,23 @@ en el lobby). `joined` se envía solo como respuesta a `hello` (issue #25). Issu
 Nunca tuvieron manejador en `TotemRoom`: la entrada va por `create`/`join` + `hello`, y la
 reconexión por `join` con `token`. Se retiran las claves y sus esquemas. Quitar claves cambia el
 contrato: `PROTOCOL_VERSION` pasa de 2 a 3. Issue #29.
+
+## D-077 · 2026-12-25 · menús: la decisión vive en el canto de la mesa
+Rediseño de inicio, crear/unirse, sala y marcador sin cambiar la identidad (Fraunces + Nunito Sans,
+fondo nocturno, madera y vela). Decisiones:
+- **Barra de acción** (`.action-bar`, madera, fija abajo) en crear/unirse, sala y marcador: volver a la
+  izquierda, estado en medio, seguir a la derecha. En la sala a 812×375 «Empezar» quedaba ~1000 px abajo.
+- **Título:** el menú es un poste clavado en la mesa con tablones. **Sala:** el código es la entrada de
+  papel, sin panel alrededor. **Marcador:** el podio se apoya en la barra y la tabla va a su lado.
+- **Vertical:** el aviso de girar solo sale en mesa y tutorial; antes tapaba también los menús. Cambia lo
+  que decía D-068.
+- **Unirse:** el código va antes que el personaje, también en el orden del teclado.
+- **Reglas numéricas** con `ui/menus/Stepper.tsx` (− / +); lo tecleado es un borrador y solo se envía si
+  está en rango. «Puntos para acabar» se desactiva en ronda rápida, donde no se aplica.
+- **Errores de entrada** traducidos (`joinFailed`, `connectFailed`); el original va a `console.warn`.
+- **Ajustes:** foco atrapado, Escape cierra y el foco vuelve al botón que lo abrió.
+- **Movimiento reducido:** la regla ahora alcanza `::before`/`::after` (la barra de puntos se animaba).
+- **Legibilidad:** mínimo 12 px en estos menús, sin versalitas espaciadas, táctil de 44 px también con
+  ratón, botones desactivados legibles.
+- **CSS:** el sistema de menús sale de `ui/styles.css` a `ui/menus/{base,home,lobby,score}.css`.
+Sin dependencias nuevas ni cambios en `core`, `protocol` o `server`.
