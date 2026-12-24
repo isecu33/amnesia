@@ -148,7 +148,7 @@ export function CharacterCarousel({ options, value, onChange, t, labelId }: Prop
         </button>
         <div className="hero-portrait" key={current}>
           <span className="hero-halo" aria-hidden="true" />
-          <SpeciesPortrait id={current} blink={blink} className="hero" />
+          <SpeciesPortrait id={current} blink={blink} className="hero" decorative />
           <span className="hero-plinth" aria-hidden="true" />
         </div>
         <div className="hero-copy" aria-live="polite">
@@ -185,7 +185,7 @@ export function CharacterCarousel({ options, value, onChange, t, labelId }: Prop
             onClick={() => onChange(i)}
             onKeyDown={(e) => radioArrowKeys(e, value, all, onChange)}
           >
-            <SpeciesPortrait id={id} />
+            <SpeciesPortrait id={id} decorative />
             <span>{t(SPECIES_NAME[id])}</span>
           </button>
         ))}
