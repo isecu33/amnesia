@@ -25,15 +25,11 @@ const ASSET_OF: Record<SpeciesId, string> = {
   snake: 'serpiente',
   crow: 'cuervo',
 };
-/** Las aves se posan sobre la mesa; el resto se sienta (igual que rig_animal.py). */
-const ON_TABLE: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['owl', 'crow']);
-/** Altura de mesa y borde de mesa del rig (m), de `tools/rig/rig_animal.py`. */
+/** Altura de mesa y borde de mesa del rig (m): los seis GLB están sentados tras ella (D-078). */
 const RIG_TABLE_H = 0.44;
 const RIG_TABLE_EDGE = 0.24;
 /** Borde de la mesa en el marco local del asiento del juego (SEAT_BEYOND_EDGE). */
 const GAME_TABLE_EDGE = 0.3;
-/** Las aves se posan justo pasado el borde, antes de su fila de tótems. */
-const BIRD_PERCH = 0.06;
 /**
  * Lado (px) al que se reducen las texturas del GLB. El juego renderiza a ~360 px
  * de alto: texturas 4K solo gastan VRAM (≈64 MB cada una sin comprimir).
@@ -145,13 +141,11 @@ export interface RigModel {
   dispose(): void;
 }
 
-/** Huesos de rig_animal.py (GLTFLoader quita los puntos al sanear: `mano.D` → `manoD`). */
+/** Huesos comunes a los seis rigs (GLTFLoader quita los puntos al sanear: `mano.D` → `manoD`). */
 const BONE = { spine: 'columna', head: 'cabeza', handR: 'mano.D', handL: 'mano.I' } as const;
-/** Solo los personajes sentados (rig_humanoide.py) tienen piernas. */
-const SEATED_BONE = 'muslo.D';
 const ARM_BONES = { upper: 'brazo', fore: 'antebrazo', hand: 'mano' } as const;
 /**
- * Los clips de rig_humanoide.py ya inclinan el tronco y giran la cabeza hacia su objetivo: sumar
+ * Los clips ya inclinan el tronco y giran la cabeza hacia su objetivo: sumar
  * la capa entera duplicaba el gesto. Durante un clip solo se aplica esta fracción (D-074).
  */
 const CLIP_LAYER_SHARE = 0.25;
@@ -234,8 +228,7 @@ export async function loadRig(species: SpeciesId): Promise<RigModel> {
   });
   const scale = TABLE_HEIGHT / RIG_TABLE_H;
   model.scale.setScalar(scale);
-  if (ON_TABLE.has(species)) model.position.set(0, TABLE_HEIGHT, GAME_TABLE_EDGE + BIRD_PERCH);
-  else model.position.set(0, 0, GAME_TABLE_EDGE - RIG_TABLE_EDGE * scale);
+  model.position.set(0, 0, GAME_TABLE_EDGE - RIG_TABLE_EDGE * scale);
   const baseY = model.position.y;
 
   const mixer = new THREE.AnimationMixer(model);
@@ -258,23 +251,17 @@ export async function loadRig(species: SpeciesId): Promise<RigModel> {
     if ((e as unknown as { action: THREE.AnimationAction }).action === current) backToIdle();
   });
 
-  const seated = findBone(model, SEATED_BONE) !== undefined;
-  const arms = seated ? armsOf(model) : [];
+  const arms = armsOf(model);
   const anchors = arms.map(handAnchor);
   const spine = layerBone(model, BONE.spine, tpl.clips);
   const head = layerBone(model, BONE.head, tpl.clips);
   const clean = cleanPose(
-    seated
-      ? [spine, head]
-          .flatMap((b) => (b ? [b.node] : []))
-          .concat(arms.flatMap((a) => Object.values(a)))
-      : [],
+    [spine, head].flatMap((b) => (b ? [b.node] : [])).concat(arms.flatMap((a) => Object.values(a))),
   );
   const hands = { r: findBone(model, BONE.handR), l: findBone(model, BONE.handL) };
   const qP = new THREE.Quaternion();
   const qD = new THREE.Quaternion();
   const qS = new THREE.Quaternion();
-  const qB = new THREE.Quaternion();
   const eul = new THREE.Euler();
   const vA = new THREE.Vector3();
   const vB = new THREE.Vector3();
@@ -285,10 +272,7 @@ export async function loadRig(species: SpeciesId): Promise<RigModel> {
     qP.identity();
     for (const o of b.chain) qP.multiply(o.quaternion);
     qD.setFromEuler(eul.set(pitch, yaw, roll, 'YXZ'));
-    // `layerOnBone` con salida = entrada pierde el giro del clip y dobla la capa. Aves y serpiente
-    // están ajustadas a ese efecto: se conservan hasta revisarlas (D-074).
-    const from = seated ? qB.copy(b.node.quaternion) : b.node.quaternion;
-    layerOnBone(b.node.quaternion, from, qP, qD, qS);
+    layerOnBone(b.node.quaternion, b.node.quaternion, qP, qD, qS);
   };
 
   let emphasis = 0;
@@ -337,7 +321,7 @@ export async function loadRig(species: SpeciesId): Promise<RigModel> {
         return;
       }
       mixer.update(dt);
-      const share = seated && current !== idle ? CLIP_LAYER_SHARE : 1;
+      const share = current !== idle ? CLIP_LAYER_SHARE : 1;
       layerShare += (share - layerShare) * Math.min(1, LAYER_BLEND_PER_S * dt);
       if (hold && current === hold.action && hold.action.time >= hold.at) {
         hold.action.time = hold.at;
@@ -345,22 +329,17 @@ export async function loadRig(species: SpeciesId): Promise<RigModel> {
       }
     },
     applyLayer(l) {
-      if (seated) {
-        const p = seatedPitch(l.lean, l.headPitch, layerShare);
-        // Escala uniforme mientras se resuelve la IK; la compresión se pone al final.
-        model.scale.setScalar(scale);
-        clean.restore();
-        clean.save();
-        model.updateWorldMatrix(true, true);
-        for (const a of anchors) a.save();
-        layer(spine, p.lean, l.bodyYaw, l.roll);
-        spine?.node.updateWorldMatrix(false, true);
-        for (const a of anchors) a.restore();
-        layer(head, p.headPitch, l.headYaw * layerShare, l.headRoll);
-      } else {
-        layer(spine, l.lean, l.bodyYaw, l.roll);
-        layer(head, l.headPitch, l.headYaw, l.headRoll);
-      }
+      const p = seatedPitch(l.lean, l.headPitch, layerShare);
+      // Escala uniforme mientras se resuelve la IK; la compresión se pone al final.
+      model.scale.setScalar(scale);
+      clean.restore();
+      clean.save();
+      model.updateWorldMatrix(true, true);
+      for (const a of anchors) a.save();
+      layer(spine, p.lean, l.bodyYaw, l.roll);
+      spine?.node.updateWorldMatrix(false, true);
+      for (const a of anchors) a.restore();
+      layer(head, p.headPitch, l.headYaw * layerShare, l.headRoll);
       model.position.y = baseY + l.bob;
       model.scale.set(
         scale * (1 + l.squash * 0.5),

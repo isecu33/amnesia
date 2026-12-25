@@ -12,6 +12,7 @@ un ala que se queda en T ni una mano que no llega a la carta. Aquí se mide:
   amplitud   recorrido de la mano, giro de la cabeza y respiración: que se mueva de verdad
   destino    el punto donde el cliente cuelga la carta (a medio camino entre `mano.D` y su primer
              hijo) está sobre ella al cogerla (f24) y al soltarla (f94), y delante del pecho al sostenerla
+  asiento    detrás del borde y con la cabeza a la altura de los demás personajes (D-078)
   mesa       nada atraviesa el tablero; las patas o los anillos no resbalan
   empalme    cada clip empieza y acaba en la pose en la que arranca `reposo`
   contrato   clips, duración a 30 fps y huesos que usa el cliente
@@ -21,6 +22,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import sys
 from collections.abc import Iterable
 
@@ -29,13 +31,15 @@ import numpy as np
 from mathutils import Vector
 from mathutils.kdtree import KDTree
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from aves_serpiente_esqueleto import ANATOMY  # noqa: E402
+
 FPS = 30
 CLIPS = {"reposo": 73, "coger_carta": 106, "mirar_izq": 42, "mirar_der": 42}
 CLIENT_BONES = ("columna", "cabeza", "mano.D", "mano.I")
 GRAB, HOLD, RELEASE = 24, 58, 94
-# Dónde pinta la carta `rig-preview.ts`, en el marco del animal.
-CARD = {"buho": (-.10, -.20, 0.0), "cuervo": (-.10, -.20, 0.0), "serpiente": (-.10, -.46, .44)}
-TABLE_EDGE_Y, TABLE_Z, TABLE_THICK = -.24, .44, .04   # tablero ante la serpiente (rig-preview.ts)
+CARD = (-.10, -.46, .44)               # dónde pinta la carta `rig-preview.ts`
+TABLE_EDGE_Y, TABLE_Z, TABLE_THICK = -.24, .44, .04   # el tablero de `rig-preview.ts`
 
 STRETCH, STRETCH_MIN = 0.25, 0.002     # cambio relativo y absoluto (m) que ya se ve
 STRETCH_FAIL = 0.035                   # fracción de aristas
@@ -52,6 +56,9 @@ MATCH_MIN = 0.95                       # aristas que hay que saber emparejar con
 RING_WEIGHT, RING_MIN = 0.25, 6        # anillo de la muñeca: peso en mano y antebrazo, vértices
 HOLD_BELOW_HEAD, HOLD_AHEAD = 0.03, 0.12
 FOOT_Z, FOOT_Y = 0.04, 0.06            # apoyo: por debajo de Z y, en las aves, por delante de la cola
+FLOOR_FAIL = 0.03                      # m, como `rig_qa.py`, que en las aves no lo ve: su figura va levantada
+TRUNK_BONES = ("base", "cadera", "columna", "pecho")
+HEAD_Z = (0.62, 0.80)                  # base de la cabeza: oso, zorro y ciervo la tienen entre .65 y .70
 ARM_BONES = ("antebrazo", "mano", "dedos", "dedo", "pulgar", "ala", "pluma")
 
 
@@ -192,9 +199,9 @@ class Report:
 Wrists = dict[str, tuple[np.ndarray, float]]
 
 
-def base_checks(rig: Rig, fbx: str, rep: Report) -> Wrists:
+def base_checks(rig: Rig, animal: str, fbx: str, rep: Report) -> Wrists:
     """Reposo frente al FBX; devuelve el anillo de cada muñeca con su radio original."""
-    src = match_fbx(rig.mesh, fbx)
+    src = ANATOMY[animal].seat(match_fbx(rig.mesh, fbx))
     ok = ~np.isnan(src[rig.edges]).any((1, 2))
     base = float(changed(rig.length(rig.rest)[ok], rig.length(src)[ok]).mean()) if ok.any() else 1.0
     rep.data["base_frac"], rep.data["base_emparejado"] = round(base, 4), round(float(ok.mean()), 3)
@@ -223,21 +230,34 @@ def rest_pose_checks(rig: Rig, c: np.ndarray, rep: Report) -> None:
     rep.check(asym <= ASYM_FAIL, f"reposo: alas o brazos distintos entre sí ({asym * 100:.0f} cm)")
 
 
-def sunk(animal: str, c: np.ndarray, arms: np.ndarray) -> float:
+def seat_checks(rig: Rig, rep: Report) -> None:
+    """En reposo, la cabeza queda a la altura de los demás personajes."""
+    head = float(rig.at("cabeza")[2])
+    rep.data["cabeza_z"] = round(head, 3)
+    rep.check(HEAD_Z[0] <= head <= HEAD_Z[1], f"asiento: la cabeza queda a {head:.2f} m, fuera de {HEAD_Z}")
+
+
+def trunk_front(rig: Rig, c: np.ndarray) -> float:
+    """Cuánto pasa el tronco del borde de la mesa por debajo de su altura (m; negativo = queda detrás)."""
+    trunk = np.isin(rig.dom, TRUNK_BONES) & (c[:, 2] < TABLE_Z)
+    return float((TABLE_EDGE_Y - c[trunk, 1]).max())
+
+
+def sunk(c: np.ndarray, arms: np.ndarray) -> float:
     """Cuánto entra la malla en el tablero (m). Los brazos cuentan aunque lo hayan cruzado del todo."""
-    if animal != "serpiente":
-        return float(-c[:, 2].min())
     over = (c[:, 1] < TABLE_EDGE_Y - .01) & (arms | (c[:, 2] > TABLE_Z - TABLE_THICK))
     return float((TABLE_Z - c[over, 2]).max()) if over.any() else 0.0
 
 
 def play(rig: Rig, animal: str, clip: str, wrists: Wrists, loop: np.ndarray) -> tuple[dict, np.ndarray, list[float]]:
     """Recorre el clip y devuelve sus medidas, el punto de agarre y el giro de cabeza por fotograma."""
-    feet = (rig.rest[:, 2] < FOOT_Z) & ((rig.rest[:, 1] < FOOT_Y) | (animal == "serpiente"))
+    figure = ANATOMY[animal].unseat(rig.rest)
+    feet = (figure[:, 2] < FOOT_Z) & ((figure[:, 1] < FOOT_Y) | (animal == "serpiente"))
     arms, l0 = rig.limb("D", ARM_BONES) | rig.limb("I", ARM_BONES), rig.length(rig.rest)
     f0, f1 = rig.start(clip)
     first = c = rig.seek(f0)
-    m = dict(estirado=0.0, peor_fotograma=f0, muneca=1.0, hundido_cm=0.0, resbala_cm=0.0, mueve_p95_cm=0.0)
+    m = dict(estirado=0.0, peor_fotograma=f0, muneca=1.0, hundido_cm=0.0, resbala_cm=0.0, mueve_p95_cm=0.0,
+             tronco_cm=-100.0, suelo_cm=100.0)
     grips, yaws = [], []
     for f in range(f0, f1 + 1):
         c = rig.seek(f)
@@ -247,7 +267,9 @@ def play(rig: Rig, animal: str, clip: str, wrists: Wrists, loop: np.ndarray) -> 
         for ring, r0 in wrists.values():
             m["muneca"] = min(m["muneca"], ring_radius(c[ring]) / r0)
         moved = np.linalg.norm(c - first, axis=1)
-        m["hundido_cm"] = max(m["hundido_cm"], sunk(animal, c, arms) * 100)
+        m["hundido_cm"] = max(m["hundido_cm"], sunk(c, arms) * 100)
+        m["tronco_cm"] = max(m["tronco_cm"], trunk_front(rig, c) * 100)
+        m["suelo_cm"] = min(m["suelo_cm"], float(ANATOMY[animal].unseat(c)[:, 2].min()) * 100)
         m["resbala_cm"] = max(m["resbala_cm"], float(moved[feet].max()) * 100)
         m["mueve_p95_cm"] = max(m["mueve_p95_cm"], float(np.percentile(moved, 95)) * 100)
         grips.append(rig.grip())
@@ -262,18 +284,20 @@ def common_checks(clip: str, m: dict, rep: Report) -> None:
               f"{clip}: {m['estirado'] * 100:.1f}% de aristas cambian >25% (f{m['peor_fotograma']})")
     rep.check(m["muneca"] >= WRIST_FAIL, f"{clip}: la muñeca baja al {m['muneca'] * 100:.0f}% de su radio")
     rep.check(m["hundido_cm"] <= SINK_FAIL * 100, f"{clip}: atraviesa la mesa {m['hundido_cm']:.1f} cm")
+    rep.check(m["tronco_cm"] <= 0, f"{clip}: el tronco pasa {m['tronco_cm']:.1f} cm del borde de la mesa")
+    rep.check(m["suelo_cm"] >= -FLOOR_FAIL * 100, f"{clip}: baja {-m['suelo_cm']:.1f} cm de la planta de los pies")
     rep.check(m["resbala_cm"] <= SLIDE_FAIL * 100, f"{clip}: la base resbala {m['resbala_cm']:.1f} cm")
     rep.check(m["empalme_cm"] <= SEAM_FAIL * 100, f"{clip}: salta {m['empalme_cm']:.1f} cm al empalmar con reposo")
 
 
-def card_checks(rig: Rig, animal: str, m: dict, grips: np.ndarray, rep: Report) -> None:
+def card_checks(rig: Rig, m: dict, grips: np.ndarray, rep: Report) -> None:
     rep.check(m["recorrido_mano_cm"] >= HAND_TRAVEL_MIN * 100, f"coger_carta: la mano solo recorre {m['recorrido_mano_cm']:.0f} cm")
     f0 = round(rig.actions["coger_carta"].frame_range[0])
     if len(grips) <= RELEASE - f0:
         rep.check(False, f"coger_carta: acaba antes de soltar la carta (f{RELEASE})")
         return
     for f in (GRAB, RELEASE):
-        d = grips[f - f0] - np.array(CARD[animal])
+        d = grips[f - f0] - np.array(CARD)
         flat, up = float(np.hypot(d[0], d[1])), float(d[2])
         m[f"carta_f{f}_cm"] = [round(flat * 100, 1), round(up * 100, 1)]
         rep.check(flat <= CARD_XY_FAIL and -.01 <= up <= CARD_Z_FAIL,
@@ -294,19 +318,20 @@ def main() -> int:
     if rep.fails:
         return rep.finish(out)
 
-    wrists = base_checks(rig, fbx, rep)
+    wrists = base_checks(rig, animal, fbx, rep)
     loop = rig.seek(rig.start("reposo")[0])
     rest_pose_checks(rig, loop, rep)
+    seat_checks(rig, rep)
     for clip, end in CLIPS.items():
         f0, f1 = (round(x) for x in rig.actions[clip].frame_range)
         rep.check(f1 - f0 in (end - 1, end), f"contrato: {clip} dura {f1 - f0} fotogramas, se esperaban {end - 1}")
         m, grips, yaws = play(rig, animal, clip, wrists, loop)
         common_checks(clip, m, rep)
         if clip == "reposo":
-            moved = m["mueve_p95_cm"] / 100
+            moved = m["mueve_p95_cm"] / 100 / ANATOMY[animal].seat_scale
             rep.check(BREATH_RANGE[0] <= moved <= BREATH_RANGE[1], f"reposo: el cuerpo se mueve {moved * 100:.1f} cm")
         elif clip == "coger_carta":
-            card_checks(rig, animal, m, grips, rep)
+            card_checks(rig, m, grips, rep)
         else:
             m["giro_cabeza"] = max(yaws, key=abs)
             side = 1 if clip == "mirar_izq" else -1

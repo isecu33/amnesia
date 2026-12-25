@@ -256,7 +256,7 @@ export const SQUASH: Partial<Record<PoseId, number>> = {
 // --- clips del GLB (D-063..D-067) ------------------------------------------
 
 export type RigClipId = 'coger_carta' | 'mirar_izq' | 'mirar_der';
-/** Clips que debe traer cada GLB (rig_animal.py); `reposo` es el bucle base. */
+/** Clips que debe traer cada GLB (`tools/rig/`); `reposo` es el bucle base. */
 export const REQUIRED_RIG_CLIPS = ['reposo', 'coger_carta', 'mirar_izq', 'mirar_der'] as const;
 const CLIP_FPS = 30;
 /** Fotogramas clave de `coger_carta`: agarra (22), levanta (42), sostiene (58). */

@@ -34,6 +34,17 @@ class Anatomy:
     gap: float = 0.03                    # separación máxima entre la capa y lo que tapa
     collide: float = 0.008               # holgura capa-tronco
     smooth: int = 16                     # pasadas de suavizado de pesos (plumas sueltas piden más)
+    # Asiento (D-078): la figura se construye y se posa en su propio marco (pies en z=0) y al final se
+    # agranda y se sube para que los ojos queden a la altura de los demás personajes sentados.
+    seat_scale: float = 1.0
+    seat_rise: float = 0.0               # m, ya en el marco de la mesa
+
+    def seat(self, points: np.ndarray) -> np.ndarray:
+        """Del marco de la figura al de la mesa (el de `rig-preview.ts` y el juego)."""
+        return np.asarray(points) * self.seat_scale + np.array([0, 0, self.seat_rise])
+
+    def unseat(self, points: np.ndarray) -> np.ndarray:
+        return (np.asarray(points) - np.array([0, 0, self.seat_rise])) / self.seat_scale
 
 
 ANATOMY: dict[str, Anatomy] = {
@@ -43,14 +54,14 @@ ANATOMY: dict[str, Anatomy] = {
         arm=dict(sh=(.10, .020, .370), el=(.285, .037, .370), wr=(.400, .045, .362), kn=(.465, .050, .355), tip=(.585, .055, .355)),
         grip=(.480, .055, .345), thumb=((.418, .065, .350), (.486, .102, .325)),
         arm_r=(.040, .045, .060), joint_w=(.060, .030, .022, .015), hand_x=.33, smooth=50,
-        tail=((0, -.07, .10), (0, -.28, .01))),
+        tail=((0, -.07, .10), (0, -.28, .01)), seat_scale=1.10, seat_rise=.21),
     "cuervo": Anatomy(
         spine=(("cadera", .13, -.04), ("columna", .18, -.02), ("pecho", .26, .01), ("cuello", .37, .02), ("cabeza", .42, .025)),
         top=(0, .03, .51),
         arm=dict(sh=(.075, .020, .352), el=(.180, .030, .360), wr=(.285, .060, .345), kn=(.365, .095, .335), tip=(.530, .200, .350)),
         grip=(.420, .125, .325), thumb=None,
         arm_r=(.022, .024, .030), joint_w=(.035, .040, .035, .040), hand_x=.325, smooth=300,
-        tail=((0, -.12, .16), (0, -.28, .03)), body_x=.07),
+        tail=((0, -.12, .16), (0, -.28, .03)), body_x=.07, seat_scale=1.15, seat_rise=.21),
     "serpiente": Anatomy(
         spine=(("cadera", .14, .01), ("columna", .28, .01), ("pecho", .46, .0), ("cuello", .66, -.02), ("cabeza", .76, -.01)),
         top=(0, .02, .905),
@@ -152,6 +163,10 @@ class Pose:
 
     def roll(self, n: str, deg: float) -> None:
         self.rotate(n, axis_rot(np.array([0, 1., 0]), np.radians(deg)))
+
+    def twist(self, n: str, deg: float) -> None:
+        """Giro sobre el propio eje del hueso."""
+        self.rotate(n, axis_rot(self.tail(n) - self.head(n), np.radians(deg)))
 
     def aim(self, n: str, direction: np.ndarray, frac: float = 1.0) -> None:
         self.rotate(n, rot_between(self.tail(n) - self.head(n), direction, frac))

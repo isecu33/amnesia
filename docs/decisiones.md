@@ -541,8 +541,8 @@ Ahora: pesos armónicos sobre la superficie, con enlaces entre las capas de tela
 ARAP a medio camino entre reposo y gestos; clips con IK por fotograma. `agarre.D/I` (sin pesos) es el
 primer hijo de `mano.*`, así que el punto de agarre del cliente cae en la palma sin tocar el cliente.
 `aves_serpiente_qa.py` compara con el FBX y mide alas en T, amplitud, destino de la carta, mesa, apoyo
-y empalme de clips: los tres GLB anteriores fallan y los nuevos pasan. Los otros tres animales siguen
-en `rig_animal.py`; para estos tres ya no se usa. Regenerar: `aves_serpiente_todo.ps1 -Out <carpeta>`.
+y empalme de clips: los tres GLB anteriores fallan y los nuevos pasan. Oso, zorro y ciervo
+van con `rig_humanoide.py` (D-074); `rig_animal.py` ya no genera ninguno. Regenerar: `aves_serpiente_todo.ps1 -Out <carpeta>`.
 
 ## D-076 · 2026-12-25 · retratos de perfil sacados de los modelos 3D
 Los retratos de 16×16 dibujados por código no se parecían a los personajes de la mesa. Ahora son
@@ -585,3 +585,29 @@ fondo nocturno, madera y vela). Decisiones:
   ratón, botones desactivados legibles.
 - **CSS:** el sistema de menús sale de `ui/styles.css` a `ui/menus/{base,home,lobby,score}.css`.
 Sin dependencias nuevas ni cambios en `core`, `protocol` o `server`.
+
+## D-078 · 2026-12-25 · búho y cuervo se sientan tras la mesa, como los demás
+De pie sobre la mesa llenaban la pantalla: la cabeza quedaba fuera del encuadre y un ala invadía la mesa
+(`docs/img/d-078/`). Ahora los seis rigs comparten marco (mesa a .44 m, borde y carta) y el cliente no
+tiene casos por especie.
+- **Colocación en el GLB, no en el cliente:** `Anatomy.seat_scale`/`seat_rise` agrandan (búho 1,10,
+  cuervo 1,15) y suben 21 cm la figura ya animada. Las poses se escriben con los pies en z=0.
+- **Pose:** en pie sobre un asiento que no se ve, puntas de las alas sobre el borde, pies bajo la mesa.
+  El ala del cuervo se tumba 20° (`twist`) para apoyarse sin que las plumas crucen el tablero. Al
+  mirar a los lados las manos siguen al tronco: fijas, el hombro se estiraba. Peor clip frente a D-075:
+  búho 0,04 → 0,03 % de aristas malas, cuervo 0,15 → 0,09 %.
+- **Capa de pose del cliente:** `layerOnBone` con salida = entrada perdía el giro del clip y doblaba la
+  capa. Corregido en `rig-math.ts`, con test; aves y serpiente usan ya la misma capa y el mismo anclaje
+  de manos que D-074.
+- **QA:** `aves_serpiente_qa.py` mide en todos los fotogramas el tronco tras el borde y las alas bajo el
+  tablero, y la altura de la cabeza en reposo; umbrales sin tocar.
+  `rig_qa.py` lee todos los GLB a 30 fps (a 24, las claves caían entre fotogramas). `rig_all.ps1` usa el script y los QA de cada animal.
+- **Límite conocido:** con 4 jugadores a 1440×900 las cabezas de los asientos laterales salen cortadas,
+  también las de zorro, ciervo y serpiente. Es el encuadre de D-042 y no se toca aquí.
+- **Queda pendiente:** al sostener la carta, una pluma del cuervo la cruza. Bajar las plumas o acercar el
+  agarre a la punta lo empeora: las aristas malas pasan del límite del 0,2 %. El agente `rig-validator`
+  no ve roturas, pero marca regresión (>20 %) en varias cifras del cuervo y una del búho frente a D-075,
+  que tenían otra pose; todas siguen dentro de los límites.
+
+*Alternativas descartadas (sin probarlas):* doblar las patas para sentarlas (no se ven bajo la mesa) y
+alejar las aves sobre la mesa (seguirían tapando cartas).

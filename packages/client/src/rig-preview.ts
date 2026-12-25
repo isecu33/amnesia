@@ -12,16 +12,14 @@ type Animal = (typeof ANIMALS)[number];
 const CLIPS = ['reposo', 'coger_carta', 'mirar_izq', 'mirar_der'] as const;
 /** Separación entre animales en la galería (m). */
 const SPACING = 1.5;
-/** Mesa y asiento (m): el rig sienta a oso, zorro y ciervo con el asiento a SEAT_H. */
+/** Mesa y asiento (m): los seis se sientan tras ella; las aves y la serpiente no llevan taburete (D-078). */
 const TABLE_H = 0.44;
 const TABLE_DEPTH = 0.9;
-/** Distancia del borde de la mesa y de la carta (centro) al cuerpo del personaje; coincide con rig_animal.py. */
+/** Distancia del borde de la mesa y de la carta (centro) al cuerpo del personaje; coincide con los scripts de tools/rig. */
 const TABLE_EDGE = 0.24;
 const CARD_FWD = 0.46;
 const CARD_X = -0.1;
 const SEAT_H = 0.26;
-/** Las aves se posan sobre la mesa; el resto se sienta a ella. */
-const ON_TABLE: ReadonlySet<Animal> = new Set<Animal>(['buho', 'cuervo']);
 const NEEDS_STOOL: ReadonlySet<Animal> = new Set<Animal>(['oso', 'zorro', 'ciervo']);
 
 const urls = import.meta.glob<string>('../../../assets/*/*-rig*.glb', {
@@ -71,11 +69,7 @@ function makeProps(animal: Animal): THREE.Group {
   // Carta boca arriba delante de la mano derecha del personaje (-X en su espacio; en pantalla, a la izquierda).
   const card = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.004, 0.13), cardMat);
   card.name = 'card';
-  card.position.set(
-    CARD_X,
-    TABLE_H + 0.003,
-    ON_TABLE.has(animal) ? TABLE_EDGE + TABLE_DEPTH / 2 + 0.2 : CARD_FWD,
-  );
+  card.position.set(CARD_X, TABLE_H + 0.003, CARD_FWD);
   g.add(card);
   return g;
 }
@@ -132,11 +126,7 @@ function frame(): void {
     e.props.visible = i >= 0;
     e.skeleton.visible = i >= 0 && showBones;
     e.props.position.x = x;
-    e.root.position.set(
-      x,
-      ON_TABLE.has(e.animal) ? TABLE_H : 0,
-      ON_TABLE.has(e.animal) ? TABLE_EDGE + TABLE_DEPTH / 2 : 0,
-    );
+    e.root.position.set(x, 0, 0);
   }
   const width = n > 1 ? n * SPACING : 1.6;
   const dist = Math.max(width / (2 * Math.tan((camera.fov * camera.aspect * Math.PI) / 360)), 2.2);
@@ -144,7 +134,7 @@ function frame(): void {
   controls.target.set(0, 0.5, 0);
   const only = shown[0];
   if (view && n === 1 && only) {
-    // Cámara fija alrededor del animal (las aves están sobre la mesa, no en el origen).
+    // Cámara fija alrededor del animal.
     const c = new THREE.Box3().setFromObject(only.root).getCenter(new THREE.Vector3());
     const r = Math.max(only.height * 2.4, 1.2);
     camera.position.set(c.x + view[0] * r, c.y + only.height * 0.25, c.z + view[1] * r);
@@ -267,8 +257,7 @@ addEventListener('resize', () => {
   frame();
 });
 
-/** Fotogramas (30 fps) entre los que la mano lleva la carta en coger_carta: agarre → soltar
- *  (claves 22 y 92 de rig_animal.py + 2 de retraso del brazo respecto a la mirada). */
+/** Fotogramas (30 fps) entre los que la mano lleva la carta en coger_carta: agarre → soltar (contrato de los clips). */
 const CARRY_FROM = 24 / 30;
 const CARRY_TO = 94 / 30;
 const handPos = new THREE.Vector3();
@@ -282,11 +271,7 @@ function carryCard(e: Entry): void {
   const t = action.time;
   const carrying = clip === 'coger_carta' && t > CARRY_FROM && t < CARRY_TO;
   if (!carrying) {
-    card.position.set(
-      CARD_X,
-      TABLE_H + 0.003,
-      ON_TABLE.has(e.animal) ? TABLE_EDGE + TABLE_DEPTH / 2 + 0.2 : CARD_FWD,
-    );
+    card.position.set(CARD_X, TABLE_H + 0.003, CARD_FWD);
     card.rotation.set(0, 0, 0);
     return;
   }

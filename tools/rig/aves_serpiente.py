@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import os
 import sys
+from dataclasses import replace
 
 import bpy
 import numpy as np
@@ -145,7 +146,7 @@ def animate(animal: str, arm, bones: list[Bone]) -> None:
                 if prev and prev[-1].dot(q) < 0:   # mismo giro, signo contrario: evita la vuelta larga
                     q.negate()
                 prev.append(q)
-        if worst > IK_FAIL:
+        if worst * ANATOMY[animal].seat_scale > IK_FAIL:
             raise ValueError(f"{animal} {clip}: el brazo se queda a {worst * 100:.1f} cm del objetivo")
         for name, qs in quats.items():
             for k in range(4):
@@ -190,7 +191,10 @@ def main() -> None:
     animal, fbx, out = sys.argv[sys.argv.index("--") + 1:][:3]
     mesh, _, _, w, names, bones = prepare(animal, fbx)
     bpy.context.scene.render.fps = FPS
-    arm = build_armature(bones)
+    a = ANATOMY[animal]
+    mesh.data.transform(Matrix.Translation((0, 0, a.seat_rise)) @ Matrix.Scale(a.seat_scale, 4))
+    # Subir y escalar no cambia ningún giro: los clips se calculan en el marco de la figura.
+    arm = build_armature([replace(b, head=a.seat(b.head), tail=a.seat(b.tail)) for b in bones])
     bind_weights(mesh, arm, w, names)
     animate(animal, arm, bones)
     bpy.ops.export_scene.gltf(filepath=out, export_format="GLB", export_animations=True,
