@@ -44,20 +44,24 @@ const FIREFLY_COUNT = 14;
 /** El fx avanza a saltos (estética pixel): un fotograma lógico cada FX_STEP_MS. */
 export const FX_STEP_MS = 90;
 
-/** Pinta una cuadrícula de retrato ampliada `scale` veces y tintada (silueta). */
+/** Rejilla de las siluetas del fondo: un píxel del retrato = un píxel del lienzo. */
+const STAMP_SIZE = 32;
+/** Penumbra: se reconocen, pero no compiten con los paneles. */
+const STAMP_DIM = 0.26;
+
+/** Pinta un retrato tintado (silueta). */
 function stamp(
   c: CanvasRenderingContext2D,
   id: SpeciesId,
   x: number,
   y: number,
-  scale: number,
   dim: number,
 ): void {
-  portraitGrid(id).forEach((row, gy) =>
+  portraitGrid(id, STAMP_SIZE).forEach((row, gy) =>
     row.forEach((cell, gx) => {
       if (cell === null) return;
       c.fillStyle = hex(shade(cell, dim));
-      c.fillRect(x + gx * scale, y + gy * scale, scale, scale);
+      c.fillRect(x + gx, y + gy, 1, 1);
     }),
   );
 }
@@ -157,18 +161,15 @@ function paintNear(c: CanvasRenderingContext2D, seed: number): void {
   pines(c, rng(seed + 23), 70, NIGHT, 12, 4);
   c.fillStyle = hex(NIGHT);
   c.fillRect(0, FOREST_BASE, BACKDROP_W, TABLE_TOP - FOREST_BASE);
-  // Siluetas de los animales sentados, con la mesa delante.
+  // Siluetas de los animales sentados: el busto llega por debajo del borde de la mesa,
+  // que se pinta en una capa posterior y lo tapa.
   const seats: [SpeciesId, number, number][] = [
-    [SPECIES_IDS[0] as SpeciesId, 14, 36],
-    [SPECIES_IDS[2] as SpeciesId, 70, 28],
-    [SPECIES_IDS[3] as SpeciesId, 122, 34],
-    [SPECIES_IDS[5] as SpeciesId, 160, 40],
+    [SPECIES_IDS[0] as SpeciesId, 14, 43],
+    [SPECIES_IDS[2] as SpeciesId, 70, 41],
+    [SPECIES_IDS[3] as SpeciesId, 122, 42],
+    [SPECIES_IDS[5] as SpeciesId, 160, 44],
   ];
-  for (const [id, x, y] of seats) {
-    stamp(c, id, x, y, 2, 0.34);
-    c.fillStyle = hex(shade(P.woodDark, 0.33));
-    c.fillRect(x - 2, y + 32, 36, 12);
-  }
+  for (const [id, x, y] of seats) stamp(c, id, x, y, STAMP_DIM);
 }
 
 function paintTable(c: CanvasRenderingContext2D, seed: number): void {

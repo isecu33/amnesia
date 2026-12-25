@@ -1,4 +1,4 @@
-import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import {
   BACKDROP_H,
   BACKDROP_LAYERS,
@@ -8,31 +8,20 @@ import {
 } from '../scene/backdrop.js';
 import {
   LOGO_TEXT,
-  PORTRAIT_SIZE,
   drawLogoFrame,
   drawPortrait,
   logoFrameSize,
   type LogoColors,
+  type PortraitSize,
 } from '../scene/portrait.js';
 import { PALETTE } from '../scene/palette.js';
 import { shade } from '../scene/pixel.js';
 import type { SpeciesId } from '../scene/species.js';
+import { makeT } from '../i18n/index.js';
+import { useSettings } from '../settings/store.js';
+import { SPECIES_NAME } from './species-names.js';
 import { useFrameLoop, useReducedMotion } from './title/motion.js';
-
-/** Hook mínimo: pinta en un canvas diminuto una vez (o cuando cambian las dependencias). */
-function usePaint(
-  width: number,
-  height: number,
-  paint: (c: CanvasRenderingContext2D) => void,
-  deps: unknown[],
-): React.RefObject<HTMLCanvasElement> {
-  const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const c = context(ref.current, width, height);
-    if (c) paint(c);
-  }, deps);
-  return ref;
-}
+import './portraits.css';
 
 const NO_2D = new WeakSet<HTMLCanvasElement>();
 
@@ -53,21 +42,42 @@ function context(
   return c;
 }
 
-/** Retrato pixel de un animal totémico, ampliado sin suavizado. */
+/** Rejilla según la variante de `className`; `portraits.css` fija un múltiplo exacto en pantalla. */
+function portraitSize(className: string): PortraitSize {
+  const variants = className.split(' ');
+  if (variants.includes('hero')) return 64;
+  return variants.includes('mini') ? 32 : 48;
+}
+
+/**
+ * Retrato pixel de un animal totémico, ampliado sin suavizado (D-076). Se anuncia con el
+ * nombre del animal; `decorative` lo oculta cuando ese nombre ya está escrito al lado.
+ */
 export function SpeciesPortrait({
   id,
   className = '',
   blink = false,
+  decorative = false,
 }: {
   id: SpeciesId;
   className?: string;
   blink?: boolean;
+  decorative?: boolean;
 }): JSX.Element {
-  const ref = usePaint(PORTRAIT_SIZE, PORTRAIT_SIZE, (c) => drawPortrait(c, id, { blink }), [
-    id,
-    blink,
-  ]);
-  return <canvas ref={ref} className={`portrait ${className}`} aria-hidden="true" />;
+  const ref = useRef<HTMLCanvasElement>(null);
+  const lang = useSettings((s) => s.lang);
+  const size = portraitSize(className);
+  // Antes de pintar la pantalla: el retrato nunca aparece un fotograma vacío.
+  useLayoutEffect(() => {
+    const c = context(ref.current, size, size);
+    if (c) drawPortrait(c, id, size, { blink });
+  }, [id, size, blink]);
+  const a11y = decorative
+    ? ({ 'aria-hidden': true } as const)
+    : { role: 'img', 'aria-label': makeT(lang)(SPECIES_NAME[id]) };
+  return (
+    <canvas ref={ref} className={`portrait ${className}`.trim()} data-species={id} {...a11y} />
+  );
 }
 
 const LOGO_COLORS: LogoColors = {

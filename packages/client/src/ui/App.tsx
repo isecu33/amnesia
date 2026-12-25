@@ -15,6 +15,10 @@ import { tryReconnect } from '../net/client.js';
 import { RotateHint } from './title/RotateHint.js';
 import { useReducedMotion } from './title/motion.js';
 import './styles.css';
+import './menus/base.css';
+import './menus/home.css';
+import './menus/lobby.css';
+import './menus/score.css';
 
 export function App(): JSX.Element {
   const screen = useStore((s) => s.screen);
@@ -42,6 +46,7 @@ export function App(): JSX.Element {
 
   // En el título, Ajustes vive en el propio menú: sin cabecera encima del logo.
   const showTopbar = screen !== 'home';
+  const atTable = screen === 'table' || screen === 'tutorial';
   const appClass = [
     'app',
     settings.bigNumbers ? 'big-numbers' : '',
@@ -89,8 +94,11 @@ export function App(): JSX.Element {
       {screen === 'table' ? <Table3D /> : null}
       {screen === 'score' ? <Score /> : null}
       {screen === 'tutorial' ? <TutorialScreen /> : null}
-      {showSettings ? <SettingsPanel onClose={() => setShowSettings(false)} /> : null}
-      <RotateHint text={t('rotateDevice')} />
+      {showSettings ? (
+        <SettingsPanel onClose={() => setShowSettings(false)} returnFocus={!atTable} />
+      ) : null}
+      {/* Los menús funcionan en vertical; solo mesa y tutorial piden girar (D-077). */}
+      {atTable ? <RotateHint text={t('rotateDevice')} /> : null}
     </div>
   );
 }

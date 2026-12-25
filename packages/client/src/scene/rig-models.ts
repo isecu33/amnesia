@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { layerOnBone } from './rig-math.js';
+import { cleanPose, handAnchor, type ArmBones } from './seated-arms.js';
 import { CLIP_HOLD_S, missingClips, type RigClipId } from './poses.js';
 import { TABLE_HEIGHT } from './layout.js';
 import type { SpeciesId } from './species.js';
@@ -146,11 +147,41 @@ export interface RigModel {
 
 /** Huesos de rig_animal.py (GLTFLoader quita los puntos al sanear: `mano.D` → `manoD`). */
 const BONE = { spine: 'columna', head: 'cabeza', handR: 'mano.D', handL: 'mano.I' } as const;
+/** Solo los personajes sentados (rig_humanoide.py) tienen piernas. */
+const SEATED_BONE = 'muslo.D';
+const ARM_BONES = { upper: 'brazo', fore: 'antebrazo', hand: 'mano' } as const;
+/**
+ * Los clips de rig_humanoide.py ya inclinan el tronco y giran la cabeza hacia su objetivo: sumar
+ * la capa entera duplicaba el gesto. Durante un clip solo se aplica esta fracción (D-074).
+ */
+const CLIP_LAYER_SHARE = 0.25;
+const LAYER_BLEND_PER_S = 8;
+/** Tope (rad) de tronco + cabeza hacia abajo en la capa: por encima, la frente tapa la cara. */
+export const SEATED_BOW_MAX = 0.25;
+
+/** Reparte la capa de un personaje sentado: `share` durante un clip y nunca más agachado que el tope. */
+export function seatedPitch(
+  lean: number,
+  headPitch: number,
+  share: number,
+): { lean: number; headPitch: number } {
+  const l = Math.min(lean * share, SEATED_BOW_MAX);
+  return { lean: l, headPitch: Math.min(headPitch * share, SEATED_BOW_MAX - l) };
+}
 const EMPHASIS_COLOR = new THREE.Color(0xffb060);
 const EMPHASIS_MAX = 0.3;
 
 const findBone = (root: THREE.Object3D, name: string): THREE.Object3D | undefined =>
   root.getObjectByName(THREE.PropertyBinding.sanitizeNodeName(name)) ?? root.getObjectByName(name);
+
+function armsOf(model: THREE.Object3D): ArmBones[] {
+  return ['D', 'I'].flatMap((side) => {
+    const upper = findBone(model, `${ARM_BONES.upper}.${side}`);
+    const fore = findBone(model, `${ARM_BONES.fore}.${side}`);
+    const hand = findBone(model, `${ARM_BONES.hand}.${side}`);
+    return upper && fore && hand ? [{ upper, fore, hand }] : [];
+  });
+}
 
 interface LayerBone {
   node: THREE.Object3D;
@@ -227,12 +258,23 @@ export async function loadRig(species: SpeciesId): Promise<RigModel> {
     if ((e as unknown as { action: THREE.AnimationAction }).action === current) backToIdle();
   });
 
+  const seated = findBone(model, SEATED_BONE) !== undefined;
+  const arms = seated ? armsOf(model) : [];
+  const anchors = arms.map(handAnchor);
   const spine = layerBone(model, BONE.spine, tpl.clips);
   const head = layerBone(model, BONE.head, tpl.clips);
+  const clean = cleanPose(
+    seated
+      ? [spine, head]
+          .flatMap((b) => (b ? [b.node] : []))
+          .concat(arms.flatMap((a) => Object.values(a)))
+      : [],
+  );
   const hands = { r: findBone(model, BONE.handR), l: findBone(model, BONE.handL) };
   const qP = new THREE.Quaternion();
   const qD = new THREE.Quaternion();
   const qS = new THREE.Quaternion();
+  const qB = new THREE.Quaternion();
   const eul = new THREE.Euler();
   const vA = new THREE.Vector3();
   const vB = new THREE.Vector3();
@@ -243,10 +285,15 @@ export async function loadRig(species: SpeciesId): Promise<RigModel> {
     qP.identity();
     for (const o of b.chain) qP.multiply(o.quaternion);
     qD.setFromEuler(eul.set(pitch, yaw, roll, 'YXZ'));
-    layerOnBone(b.node.quaternion, b.node.quaternion, qP, qD, qS);
+    // `layerOnBone` con salida = entrada pierde el giro del clip y dobla la capa. Aves y serpiente
+    // están ajustadas a ese efecto: se conservan hasta revisarlas (D-074).
+    const from = seated ? qB.copy(b.node.quaternion) : b.node.quaternion;
+    layerOnBone(b.node.quaternion, from, qP, qD, qS);
   };
 
   let emphasis = 0;
+  /** 1 = capa completa (solo `reposo`); baja a CLIP_LAYER_SHARE mientras suena un clip */
+  let layerShare = 1;
   return {
     root: model,
     get holding() {
@@ -277,6 +324,7 @@ export async function loadRig(species: SpeciesId): Promise<RigModel> {
       return true;
     },
     update(dt, reduced = false) {
+      clean.restore();
       if (reduced) {
         // Con dt=0 `finished` no llega nunca: no se deja un clip a medias.
         if (current !== idle) {
@@ -285,17 +333,34 @@ export async function loadRig(species: SpeciesId): Promise<RigModel> {
           current = idle;
           hold = undefined;
         }
+        layerShare = 1;
         return;
       }
       mixer.update(dt);
+      const share = seated && current !== idle ? CLIP_LAYER_SHARE : 1;
+      layerShare += (share - layerShare) * Math.min(1, LAYER_BLEND_PER_S * dt);
       if (hold && current === hold.action && hold.action.time >= hold.at) {
         hold.action.time = hold.at;
         hold.action.paused = true;
       }
     },
     applyLayer(l) {
-      layer(spine, l.lean, l.bodyYaw, l.roll);
-      layer(head, l.headPitch, l.headYaw, l.headRoll);
+      if (seated) {
+        const p = seatedPitch(l.lean, l.headPitch, layerShare);
+        // Escala uniforme mientras se resuelve la IK; la compresión se pone al final.
+        model.scale.setScalar(scale);
+        clean.restore();
+        clean.save();
+        model.updateWorldMatrix(true, true);
+        for (const a of anchors) a.save();
+        layer(spine, p.lean, l.bodyYaw, l.roll);
+        spine?.node.updateWorldMatrix(false, true);
+        for (const a of anchors) a.restore();
+        layer(head, p.headPitch, l.headYaw * layerShare, l.headRoll);
+      } else {
+        layer(spine, l.lean, l.bodyYaw, l.roll);
+        layer(head, l.headPitch, l.headYaw, l.headRoll);
+      }
       model.position.y = baseY + l.bob;
       model.scale.set(
         scale * (1 + l.squash * 0.5),

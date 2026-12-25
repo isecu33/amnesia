@@ -56,126 +56,139 @@ export function Score(): JSX.Element {
       ? displaySeatName({ ...seat, name: names[id] ?? seat.name }, lang)
       : (names[id] ?? id);
   };
+  const quick = lobby?.config.mode === 'quick';
   const iWon = winner !== undefined && winner === me;
   const podium = PODIUM_ORDER.flatMap((rank) => {
     const row = rows[rank];
     return row && rank < PODIUM_SIZE ? [{ rank, id: row[0], total: row[1].total }] : [];
   });
 
+  const headline =
+    finished && iWon
+      ? t('youWon')
+      : `${t(finished ? 'winner' : 'leading')} ${winner ? nameOf(winner) : ''}`;
+
   return (
     <PixelStage>
-      <main className={`home score-screen${big ? ' big-numbers' : ''}`}>
-        <section className="pixel-panel score-panel">
-          <h2 className="panel-title">{finished ? t('gameOver') : t('roundOver')}</h2>
-          {winner ? (
-            <p className={`winner-banner${finished ? ' final' : ''}`}>
-              <span className="winner-label">{finished ? t('winner') : t('leading')}</span>
-              <strong className="winner-name">{nameOf(winner)}</strong>
-              {finished && iWon ? <span className="winner-you">{t('youWon')}</span> : null}
-            </p>
-          ) : null}
-          <ol className="podium" aria-hidden="true">
-            {podium.map((p) => {
-              const sp = speciesOf(p.id);
-              const style = {
-                '--accent': sp ? speciesAccent(sp) : 'var(--candle)',
-                '--rank': p.rank,
-              } as CSSProperties;
-              return (
-                <li key={p.id} className={`podium-step rank-${p.rank + 1}`} style={style}>
-                  <span className="podium-avatar">
-                    {p.rank === 0 ? <span className="podium-crown" /> : null}
-                    {sp ? <SpeciesPortrait id={sp} /> : <span className="seat-ghost" />}
-                  </span>
-                  <span className="podium-name">{nameOf(p.id)}</span>
-                  <span className="podium-block">
-                    <span className="podium-rank">{p.rank + 1}</span>
-                    <span className="podium-pts">
-                      <CountUp value={p.total} delayMs={p.rank * COUNT_STAGGER_MS} /> {t('points')}
-                    </span>
-                  </span>
-                </li>
-              );
-            })}
-          </ol>
-          <p className="muted small rule-line">{fmt(t('lowestWins'), { n: limit })}</p>
-          <table className="scores">
-            <thead>
-              <tr>
-                <th aria-label={t('scores')} />
-                <th>{t('round')}</th>
-                <th>{t('total')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map(([id, sc], rank) => {
-                const sp = speciesOf(id);
-                const ratio = Math.min(1, Math.max(0, sc.total / limit));
+      <main className={`menu-screen${big ? ' big-numbers' : ''}`}>
+        <div className="home score-screen">
+          <section className="score-hero">
+            <header>
+              <h2 className="score-headline">{headline}</h2>
+              <p className="score-context">
+                <strong>{finished ? t('gameOver') : t('roundOver')}</strong>.{' '}
+                {quick ? t('quickWins') : fmt(t('lowestWins'), { n: limit })}
+              </p>
+            </header>
+            <ol className="podium" aria-hidden="true">
+              {podium.map((p) => {
+                const sp = speciesOf(p.id);
                 const style = {
-                  '--fill': ratio,
-                  '--row': rank,
-                  '--accent': sp ? speciesAccent(sp) : 'var(--mystic)',
+                  '--accent': sp ? speciesAccent(sp) : 'var(--candle)',
+                  '--rank': p.rank,
                 } as CSSProperties;
-                const cls = [
-                  id === winner ? 'first' : '',
-                  id === me ? 'me' : '',
-                  ratio >= DANGER_RATIO ? 'at-risk' : '',
-                ]
-                  .filter(Boolean)
-                  .join(' ');
                 return (
-                  <tr key={id} className={cls} style={style}>
-                    <td>
-                      <span className="score-name">
-                        <span className="rank">{rank + 1}</span>
-                        {sp ? <SpeciesPortrait id={sp} className="mini" /> : null}
-                        <span className="score-who">
-                          <span>
-                            {nameOf(id)}
-                            {id === me ? <em className="you-mark"> ({t('you')})</em> : null}
-                          </span>
-                          <span className="limit-bar" aria-hidden="true" />
-                        </span>
+                  <li key={p.id} className={`podium-step rank-${p.rank + 1}`} style={style}>
+                    <span className="podium-avatar">
+                      {p.rank === 0 ? <span className="podium-crown" /> : null}
+                      {sp ? <SpeciesPortrait id={sp} /> : <span className="seat-ghost" />}
+                    </span>
+                    <span className="podium-name">{nameOf(p.id)}</span>
+                    <span className="podium-block">
+                      <span className="podium-rank">{p.rank + 1}</span>
+                      <span className="podium-pts">
+                        <CountUp value={p.total} delayMs={p.rank * COUNT_STAGGER_MS} />{' '}
+                        {t('points')}
                       </span>
-                    </td>
-                    <td className="delta">
-                      {sc.round === undefined ? '—' : sc.round > 0 ? `+${sc.round}` : sc.round}
-                    </td>
-                    <td className="total">
-                      <CountUp value={sc.total} delayMs={rank * COUNT_STAGGER_MS} />
-                    </td>
-                  </tr>
+                    </span>
+                  </li>
                 );
               })}
-            </tbody>
-          </table>
-          {finished ? (
-            <div className="cta-row">
-              {iAmHost ? (
-                <button type="button" className="pixel-btn primary big" onClick={rematch}>
-                  {t('rematch')}
+            </ol>
+          </section>
+          <section className="pixel-panel score-panel">
+            <table className="scores">
+              <thead>
+                <tr>
+                  <th scope="col">{t('player')}</th>
+                  <th scope="col">{t('round')}</th>
+                  <th scope="col">{t('total')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map(([id, sc], rank) => {
+                  const sp = speciesOf(id);
+                  const ratio = Math.min(1, Math.max(0, sc.total / limit));
+                  const style = {
+                    '--fill': ratio,
+                    '--row': rank,
+                    '--accent': sp ? speciesAccent(sp) : 'var(--mystic)',
+                  } as CSSProperties;
+                  const cls = [
+                    id === winner ? 'first' : '',
+                    id === me ? 'me' : '',
+                    ratio >= DANGER_RATIO ? 'at-risk' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ');
+                  return (
+                    <tr key={id} className={cls} style={style}>
+                      <td>
+                        <span className="score-name">
+                          <span className="rank">{rank + 1}</span>
+                          {sp ? <SpeciesPortrait id={sp} className="mini" /> : null}
+                          <span className="score-who">
+                            <span className="score-label">
+                              <span title={nameOf(id)}>{nameOf(id)}</span>
+                              {id === me ? <em className="you-mark">({t('you')})</em> : null}
+                            </span>
+                            <span className="limit-bar" aria-hidden="true" />
+                          </span>
+                        </span>
+                      </td>
+                      <td className="delta">
+                        {sc.round === undefined ? '—' : sc.round > 0 ? `+${sc.round}` : sc.round}
+                      </td>
+                      <td className="total">
+                        <CountUp value={sc.total} delayMs={rank * COUNT_STAGGER_MS} />
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </section>
+        </div>
+        <footer className="action-bar">
+          <div className="action-bar-inner">
+            {finished ? (
+              <>
+                <button
+                  type="button"
+                  className="pixel-btn ghost"
+                  onClick={() => {
+                    leave();
+                    reset();
+                  }}
+                >
+                  {t('backHome')}
                 </button>
-              ) : (
-                <span className="hint">{t('onlyHostRematch')}</span>
-              )}
-              <button
-                type="button"
-                className="pixel-btn ghost"
-                onClick={() => {
-                  leave();
-                  reset();
-                }}
-              >
-                {t('backHome')}
-              </button>
-            </div>
-          ) : (
-            <p className="waiting-line">
-              <span className="spinner" aria-hidden="true" />
-              {t('nextRoundSoon')}
-            </p>
-          )}
-        </section>
+                {iAmHost ? (
+                  <button type="button" className="pixel-btn primary big" onClick={rematch}>
+                    {t('rematch')}
+                  </button>
+                ) : (
+                  <p className="hint">{t('onlyHostRematch')}</p>
+                )}
+              </>
+            ) : (
+              <p className="waiting-line">
+                <span className="spinner" aria-hidden="true" />
+                {t('nextRoundSoon')}
+              </p>
+            )}
+          </div>
+        </footer>
       </main>
     </PixelStage>
   );

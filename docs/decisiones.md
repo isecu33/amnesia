@@ -509,3 +509,79 @@ en el lobby). `joined` se envía solo como respuesta a `hello` (issue #25). Issu
 Nunca tuvieron manejador en `TotemRoom`: la entrada va por `create`/`join` + `hello`, y la
 reconexión por `join` con `token`. Se retiran las claves y sus esquemas. Quitar claves cambia el
 contrato: `PROTOCOL_VERSION` pasa de 2 a 3. Issue #29.
+
+## D-074 · 2026-12-25 · oso, zorro y ciervo con pipeline de rig propio y QA endurecido
+**Causa raíz** de las distorsiones: huesos y radios de peso puestos a ojo que no coincidían con la
+malla (antebrazo partido entre dos huesos, manga pegada al torso) y un horneado de la pose sentada
+con Corrective Smooth que dejaba las tiras dentro del reposo. `rig_qa.py` medía contra ese mismo
+reposo y por eso aprobaba. Descartado como causa: piezas sueltas (cada FBX es una sola pieza cerrada).
+**Decisión:** los tres pasan a `tools/rig/rig_humanoide.py`: segmentación geodésica de brazos y
+piernas, difusión armónica en el tronco, ≤ 4 influencias, pose sentada con ARAP e IK analítico con
+polo de codo constante. Sin huesos twist: la torsión grande se reparte en el horneado. Búho, cuervo
+y serpiente siguen en `rig_animal.py` sin cambios.
+**QA:** `qa_humanoide.py` añade, solo para estos tres, tiras, daño del reposo respecto al FBX
+(`--fbx`, obligatorio), mano dentro del cuerpo, cara agachada o tapada, morro cizallado, brazo bajo el
+tablero, manos fuera de la mesa y clips que falten; los mide a los 30 fps del contrato. Los umbrales
+previos no se relajan. Los GLB anteriores de los tres suspenden.
+**Cliente (`rig-models.ts`, solo personajes sentados):**
+- `layerOnBone` con salida = entrada perdía el giro del clip y doblaba la capa. Se corrige para los
+  sentados; aves y serpiente conservan el efecto porque están ajustadas a él: queda por revisar.
+- `seatedPitch` limita la inclinación a `SEATED_BOW_MAX`, y durante un clip la capa solo aporta
+  `CLIP_LAYER_SHARE`: los clips ya inclinan y giran por su cuenta.
+- Al inclinar el tronco las manos se hundían en la mesa: `seated-arms.ts` las devuelve a donde las dejó
+  el clip con IK de dos huesos, y retira la capa antes de cada fotograma para que no se acumule.
+Antes y después en `docs/img/d-074/`.
+Contrato intacto: mismos clips, 30 fps, agarre en f22 y suelta en f92. Sin dependencias nuevas.
+
+## D-075 · 2026-12-25 · rig propio para búho, cuervo y serpiente (`tools/rig/aves_serpiente*.py`)
+Causa de las deformaciones: pesos por distancia en el espacio (la capa y las plumas seguían al hueso
+más cercano, no a su superficie), paso de la T a la pose recogida solo con skinning (cuervo: ni eso) y
+una mano sin IK hacia la carta. `rig_qa.py` no lo veía porque compara el GLB con su propio reposo.
+Ahora: pesos armónicos sobre la superficie, con enlaces entre las capas de tela; pose base horneada con
+ARAP a medio camino entre reposo y gestos; clips con IK por fotograma. `agarre.D/I` (sin pesos) es el
+primer hijo de `mano.*`, así que el punto de agarre del cliente cae en la palma sin tocar el cliente.
+`aves_serpiente_qa.py` compara con el FBX y mide alas en T, amplitud, destino de la carta, mesa, apoyo
+y empalme de clips: los tres GLB anteriores fallan y los nuevos pasan. Los otros tres animales siguen
+en `rig_animal.py`; para estos tres ya no se usa. Regenerar: `aves_serpiente_todo.ps1 -Out <carpeta>`.
+
+## D-076 · 2026-12-25 · retratos de perfil sacados de los modelos 3D
+Los retratos de 16×16 dibujados por código no se parecían a los personajes de la mesa. Ahora son
+bustos de los FBX originales, con la misma cámara (tres cuartos, 20°) y las mismas luces, reducidos
+a pixel art. Matiza D-014 solo para los retratos: siguen sin descargarse, pero salen de `assets/`.
+- **Pipeline** (`tools/portraits/`, reproducible): `portrait_render.py` (Blender, un animal por
+  llamada) → `portrait_pixelate.py` (Pillow y numpy, solo herramienta local) → `scene/portrait-data.ts`
+  y la hoja de revisión `retratos.png`. `--check` avisa si lo versionado no coincide.
+- **Color:** paleta cerrada con tonos que el juego ya usa y una subpaleta por animal. Las texturas
+  tienen exposiciones muy distintas: se revelan por animal para que pesen igual sobre fondo oscuro.
+- **Tamaños:** tres rejillas nativas (64 `hero`, 48 normal, 32 `mini`), con los ojos retocados en
+  cada una. `ui/portraits.css` solo permite múltiplos enteros; por eso el podio pasa de 56/80 px a
+  48/96; en móvil apaisado, el selector grande pasa de 80 a 64 y la tira y el podio quedan a 48.
+- **Carga:** los datos van en el bundle (~14 kB gzip) y se pintan en `useLayoutEffect`: sin
+  peticiones ni fotograma vacío. Una sola fuente para la UI y las siluetas del fondo.
+- **Accesibilidad:** `SpeciesPortrait` se anuncia con el nombre del animal; `decorative` lo oculta
+  cuando ese nombre ya está escrito al lado.
+- **Partida:** cada etiqueta de rival lleva su retrato `mini`. En móvil apaisado se oculta: con 5
+  rivales las etiquetas ya se tocan y el personaje está justo encima.
+Sin dependencias nuevas. *Alternativas descartadas:* PNG por animal (decodificación asíncrona: salto
+visible, y el fondo tendría que esperar), una sola rejilla ampliada (a 48 px los píxeles salen
+desiguales), usar los `-rig.glb` (cambian con cada iteración del rig).
+
+## D-077 · 2026-12-25 · menús: la decisión vive en el canto de la mesa
+Rediseño de inicio, crear/unirse, sala y marcador sin cambiar la identidad (Fraunces + Nunito Sans,
+fondo nocturno, madera y vela). Decisiones:
+- **Barra de acción** (`.action-bar`, madera, fija abajo) en crear/unirse, sala y marcador: volver a la
+  izquierda, estado en medio, seguir a la derecha. En la sala a 812×375 «Empezar» quedaba ~1000 px abajo.
+- **Título:** el menú es un poste clavado en la mesa con tablones. **Sala:** el código es la entrada de
+  papel, sin panel alrededor. **Marcador:** el podio se apoya en la barra y la tabla va a su lado.
+- **Vertical:** el aviso de girar solo sale en mesa y tutorial; antes tapaba también los menús. Cambia lo
+  que decía D-068.
+- **Unirse:** el código va antes que el personaje, también en el orden del teclado.
+- **Reglas numéricas** con `ui/menus/Stepper.tsx` (− / +); lo tecleado es un borrador y solo se envía si
+  está en rango. «Puntos para acabar» se desactiva en ronda rápida, donde no se aplica.
+- **Errores de entrada** traducidos (`joinFailed`, `connectFailed`); el original va a `console.warn`.
+- **Ajustes:** foco atrapado, Escape cierra y el foco vuelve al botón que lo abrió.
+- **Movimiento reducido:** la regla ahora alcanza `::before`/`::after` (la barra de puntos se animaba).
+- **Legibilidad:** mínimo 12 px en estos menús, sin versalitas espaciadas, táctil de 44 px también con
+  ratón, botones desactivados legibles.
+- **CSS:** el sistema de menús sale de `ui/styles.css` a `ui/menus/{base,home,lobby,score}.css`.
+Sin dependencias nuevas ni cambios en `core`, `protocol` o `server`.

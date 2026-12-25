@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createRoom, joinRoom } from '../net/client.js';
 import { useStore } from '../state/store.js';
 import { useSettings } from '../settings/store.js';
-import { makeT, type TKey } from '../i18n/index.js';
+import { fmt, makeT, type TKey } from '../i18n/index.js';
 import { audio } from '../audio/audio.js';
 import { AVATAR_CHOICES } from '../scene/species.js';
 import { CODE_ALPHABET, CODE_LENGTH } from '@totem/protocol';
@@ -36,6 +36,15 @@ function saveName(name: string): void {
     // modo privado o almacenamiento bloqueado: no es crítico
   }
 }
+
+/** Colyseus rechaza el emparejamiento con códigos 42xx; sin código, falló la red. */
+const MATCHMAKE_ERROR_MIN = 4200;
+const isRoomRejection = (err: unknown): boolean =>
+  typeof err === 'object' &&
+  err !== null &&
+  'code' in err &&
+  typeof err.code === 'number' &&
+  err.code >= MATCHMAKE_ERROR_MIN;
 
 type Step = 'title' | 'create' | 'join';
 
@@ -129,7 +138,12 @@ export function Home({ onOpenSettings }: { onOpenSettings?: () => void }): JSX.E
     try {
       await fn();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      console.warn('[menú] fallo al entrar en sala', err);
+      setError(
+        kind === 'join' && isRoomRejection(err)
+          ? fmt(t('joinFailed'), { code })
+          : t('connectFailed'),
+      );
     } finally {
       setBusy(null);
     }
@@ -199,98 +213,100 @@ export function Home({ onOpenSettings }: { onOpenSettings?: () => void }): JSX.E
       </PixelStage>
     );
 
+  const picker = (
+    <section className="pixel-panel char-pick" aria-labelledby="totem-label">
+      <span className="field-label sr-only" id="totem-label">
+        {t('chooseTotem')}
+      </span>
+      <CharacterCarousel
+        options={SPECIES_OPTIONS}
+        value={choice}
+        onChange={setChoice}
+        t={t}
+        labelId="totem-label"
+      />
+    </section>
+  );
+  const form = (
+    <section className="pixel-panel char-form">
+      <label className="field">
+        <span className="field-label">{t('yourName')}</span>
+        <input
+          ref={nameRef}
+          className="pixel-input name-input"
+          value={name}
+          maxLength={NAME_MAX}
+          autoComplete="nickname"
+          enterKeyHint={step === 'create' ? 'go' : 'next'}
+          placeholder={t('namePlaceholder')}
+          aria-describedby="name-hint"
+          onChange={(e) => setName(e.target.value)}
+        />
+      </label>
+
+      {step === 'join' ? (
+        <div className="field">
+          <span className="field-label" id="join-label">
+            {t('joinWithCode')}
+          </span>
+          <CodeBoxes
+            value={code}
+            label={t('roomCode')}
+            describedBy="join-label"
+            onChange={(raw) => setCode(cleanCode(raw))}
+          />
+          <span className="muted small">{t('codeBoxesHint')}</span>
+        </div>
+      ) : (
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={slowTimers}
+            onChange={(e) => setSettings({ slowTimers: e.target.checked })}
+          />
+          <span>{t('timeScale')}</span>
+        </label>
+      )}
+    </section>
+  );
+
   const titleKey: TKey = step === 'create' ? 'stepCreate' : 'stepJoin';
   return (
     <PixelStage className="stage-character">
-      <main className={`home char-screen ${step}`}>
-        <header className="step-head">
-          <button
-            type="button"
-            className="pixel-btn ghost small-btn back-btn"
-            onClick={() => setStep('title')}
-          >
-            <svg viewBox="0 0 6 8" aria-hidden="true">
-              <path d="M4 0h2v2H4v1H3v2h1v1h2v2H4V7H3V6H2V5H1V3h1V2h1V1h1z" />
-            </svg>
-            {t('back')}
-          </button>
-          <h2 className="step-title">{t(titleKey)}</h2>
-        </header>
-
-        <div className="char-layout">
-          <section className="pixel-panel char-pick" aria-labelledby="totem-label">
-            <span className="field-label sr-only" id="totem-label">
-              {t('chooseTotem')}
-            </span>
-            <CharacterCarousel
-              options={SPECIES_OPTIONS}
-              value={choice}
-              onChange={setChoice}
-              t={t}
-              labelId="totem-label"
-            />
-          </section>
-
-          <form className="pixel-panel char-form" onSubmit={submit}>
-            <label className="field">
-              <span className="field-label">{t('yourName')}</span>
-              <input
-                ref={nameRef}
-                className="pixel-input name-input"
-                value={name}
-                maxLength={NAME_MAX}
-                autoComplete="nickname"
-                enterKeyHint={step === 'create' ? 'go' : 'next'}
-                placeholder={t('namePlaceholder')}
-                aria-describedby="name-hint"
-                onChange={(e) => setName(e.target.value)}
-              />
-            </label>
-
-            {step === 'join' ? (
-              <div className="field">
-                <span className="field-label" id="join-label">
-                  {t('joinWithCode')}
-                </span>
-                <CodeBoxes
-                  value={code}
-                  label={t('roomCode')}
-                  describedBy="join-label"
-                  onChange={(raw) => setCode(cleanCode(raw))}
-                />
-                <span className="muted small">{t('codeBoxesHint')}</span>
-              </div>
-            ) : (
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={slowTimers}
-                  onChange={(e) => setSettings({ slowTimers: e.target.checked })}
-                />
-                <span>{t('timeScale')}</span>
-              </label>
-            )}
-
-            <div className="cta-row">
-              {step === 'create' ? (
-                <button
-                  type="submit"
-                  className="pixel-btn primary big"
-                  disabled={busy !== null || !hasName}
-                >
-                  {busy === 'create' ? t('connecting') : t('create')}
-                </button>
-              ) : (
-                <button type="submit" className="pixel-btn primary big" disabled={!canJoin}>
-                  {busy === 'join' ? t('connecting') : t('join')}
-                </button>
-              )}
+      <main className="menu-screen">
+        <form className="menu-screen" onSubmit={submit}>
+          <div className={`home char-screen ${step}`}>
+            <h2 className="step-title">{t(titleKey)}</h2>
+            <div className="char-layout">
+              {step === 'join' ? form : picker}
+              {step === 'join' ? picker : form}
             </div>
-            <p id="name-hint" className={`hint${hasName ? ' hidden' : ''}`} aria-live="polite">
-              {hasName ? '' : t('nameHint')}
-            </p>
-          </form>
-        </div>
+          </div>
+          <footer className="action-bar">
+            <div className="action-bar-inner">
+              <button
+                type="button"
+                className="pixel-btn ghost back-btn"
+                onClick={() => setStep('title')}
+              >
+                <svg viewBox="0 0 6 8" aria-hidden="true">
+                  <path d="M4 0h2v2H4v1H3v2h1v1h2v2H4V7H3V6H2V5H1V3h1V2h1V1h1z" />
+                </svg>
+                {t('back')}
+              </button>
+              <p id="name-hint" className="hint" aria-live="polite">
+                {hasName ? '' : t('nameHint')}
+              </p>
+              <button
+                type="submit"
+                className="pixel-btn primary big"
+                disabled={step === 'create' ? busy !== null || !hasName : !canJoin}
+              >
+                {busy !== null ? t('connecting') : t(step === 'create' ? 'create' : 'join')}
+              </button>
+            </div>
+          </footer>
+        </form>
       </main>
     </PixelStage>
   );
