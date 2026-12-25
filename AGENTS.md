@@ -101,6 +101,7 @@ desactualizado: re-ejecuta `/project-map`.
 
 - 2026-11-16 — `docs/06-plan-pulido-direccion.md` (plan de pulido por WP P1–P4). Ficheros nuevos de cliente en `packages/client/AGENTS.md`; tests de servidor `hostleave.test.ts`, `roomrobust.test.ts`.
 
+- 2026-12-25 — `tools/rig/aves_serpiente*.py` (+ `aves_serpiente_todo.ps1`): rig, animación y QA propios de búho, cuervo y serpiente (D-075).
 - 2026-11-16 — `tools/rig/rig_web.py` + `assets/<animal>/<animal>-rig.web.glb` (rigs ligeros que carga el juego, D-067).
 
 - 2026-11-14 — `packages/client/src/ui/menus.test.tsx` (tests de Home/Sala/Puntuación) y `radioArrowKeys` en `ui/PixelArt.tsx`; listado en `packages/client/AGENTS.md` §5.

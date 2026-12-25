@@ -532,3 +532,14 @@ previos no se relajan. Los GLB anteriores de los tres suspenden.
   el clip con IK de dos huesos, y retira la capa antes de cada fotograma para que no se acumule.
 Antes y después en `docs/img/d-074/`.
 Contrato intacto: mismos clips, 30 fps, agarre en f22 y suelta en f92. Sin dependencias nuevas.
+
+## D-075 · 2026-12-25 · rig propio para búho, cuervo y serpiente (`tools/rig/aves_serpiente*.py`)
+Causa de las deformaciones: pesos por distancia en el espacio (la capa y las plumas seguían al hueso
+más cercano, no a su superficie), paso de la T a la pose recogida solo con skinning (cuervo: ni eso) y
+una mano sin IK hacia la carta. `rig_qa.py` no lo veía porque compara el GLB con su propio reposo.
+Ahora: pesos armónicos sobre la superficie, con enlaces entre las capas de tela; pose base horneada con
+ARAP a medio camino entre reposo y gestos; clips con IK por fotograma. `agarre.D/I` (sin pesos) es el
+primer hijo de `mano.*`, así que el punto de agarre del cliente cae en la palma sin tocar el cliente.
+`aves_serpiente_qa.py` compara con el FBX y mide alas en T, amplitud, destino de la carta, mesa, apoyo
+y empalme de clips: los tres GLB anteriores fallan y los nuevos pasan. Los otros tres animales siguen
+en `rig_animal.py`; para estos tres ya no se usa. Regenerar: `aves_serpiente_todo.ps1 -Out <carpeta>`.
