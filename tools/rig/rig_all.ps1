@@ -4,21 +4,28 @@
 param(
   [Parameter(Mandatory = $true)][string]$Out,
   [string[]]$Animals = @('oso', 'zorro', 'ciervo', 'serpiente', 'buho', 'cuervo'),
-  [string]$Blender = 'D:\Programas\blender.exe',
+  [string]$Blender = 'blender',
   [switch]$QaOnly
 )
 $ErrorActionPreference = 'Continue'   # Blender escribe avisos en stderr; los errores reales se filtran abajo
 $Animals = $Animals | ForEach-Object { $_ -split ',' }   # con -File, "a,b" llega como un solo texto
 New-Item -ItemType Directory -Force $Out | Out-Null
+$Humanoids = @('oso', 'zorro', 'ciervo')   # sentados a la mesa: pipeline propio (D-074)
 $fail = 0
 foreach ($a in $Animals) {
   $glb = if ($QaOnly) { "assets/$a/$a-rig.glb" } else { Join-Path $Out "$a-rig.glb" }
+  $json = Join-Path $Out "$a.json"
+  # Fuera los resultados de una ejecución anterior: si algo revienta no se lee un PASS viejo.
+  Remove-Item $json -ErrorAction SilentlyContinue
   if (-not $QaOnly) {
-    & $Blender -b --python tools/rig/rig_animal.py -- $a "assets/$a/$a.fbx" $glb 2>&1 |
+    Remove-Item $glb -ErrorAction SilentlyContinue
+    $script = if ($Humanoids -contains $a) { 'tools/rig/rig_humanoide.py' } else { 'tools/rig/rig_animal.py' }
+    & $Blender -b --python $script -- $a "assets/$a/$a.fbx" $glb 2>&1 |
       Select-String 'Traceback|Error' | ForEach-Object { "${a} RIG: $_" }
   }
-  & $Blender -b --python tools/rig/rig_qa.py -- $glb (Join-Path $Out "$a.json") (Join-Path $Out 'renders') 2>&1 | Out-Null
-  $j = Get-Content (Join-Path $Out "$a.json") -Raw | ConvertFrom-Json
+  & $Blender -b --python tools/rig/rig_qa.py -- $glb $json (Join-Path $Out 'renders') --fbx "assets/$a/$a.fbx" 2>&1 | Out-Null
+  if (-not (Test-Path $json)) { $fail++; "${a}: FAIL (sin informe: falló el rig o el QA)"; continue }
+  $j = Get-Content $json -Raw | ConvertFrom-Json
   if ($j.verdict -ne 'PASS') { $fail++ }
   "${a}: $($j.verdict)"
   foreach ($p in $j.actions.PSObject.Properties) {

@@ -1,7 +1,7 @@
 """QA de deformación y movimiento de un rig de TÓTEM (Blender headless).
 
 Uso:
-  blender -b --python tools/rig/rig_qa.py -- <in.glb> <informe.json> [dir_renders]
+  blender -b --python tools/rig/rig_qa.py -- <in.glb> <informe.json> [dir_renders] [--fbx <original.fbx>]
 
 Evalúa la malla deformada fotograma a fotograma en todas las animaciones y mide:
   malla (estático): aristas no-manifold, caras degeneradas, vértices coincidentes sin
@@ -10,6 +10,8 @@ Evalúa la malla deformada fotograma a fotograma en todas las animaciones y mide
     colapso/inversión de caras, costuras que se separan e islas que se despegan.
   movimiento: velocidad y aceleración angular por hueso (tirones), rotación máxima
     respecto al reposo y congelados totales (sin "moving hold").
+  humanoides (rigs con piernas; `qa_humanoide.py`): estiramiento local extremo, daño del horneado
+    respecto al FBX original (--fbx, obligatorio en ellos), manos dentro del cuerpo o fuera de la mesa y cara oculta.
 Con dir_renders genera vistas texturizadas y un mapa de calor (rojo = distorsión).
 Sale con código 1 si algún umbral FAIL se supera.
 """
@@ -41,10 +43,15 @@ FROZEN_FAIL_S = 0.6                           # s seguidos sin ningún movimient
 FROZEN_EPS_DEG = 0.05
 
 args = sys.argv[sys.argv.index("--") + 1:]
+fbx_path = None
+if "--fbx" in args:
+    k = args.index("--fbx"); fbx_path = args[k + 1]; del args[k:k + 2]
 glb, out_json = args[:2]
 rdir = args[2] if len(args) > 2 else None
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
+with open(glb, "rb") as fh: seated = b'"muslo.D"' in fh.read(4_000_000)   # la cabecera JSON del GLB va al principio
+if seated: bpy.context.scene.render.fps = 30   # fotogramas del contrato; el resto conserva los 24 con que se calibró
 bpy.ops.import_scene.gltf(filepath=glb)
 sc = bpy.context.scene
 arm = next(o for o in bpy.data.objects if o.type == "ARMATURE")
@@ -159,11 +166,24 @@ static = dict(
 def bone_state():
     return {b.name: (arm.matrix_world @ b.matrix).to_quaternion() for b in arm.pose.bones}
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import qa_humanoide as hum
+body = hum.Humanoid(arm, me, c0, tris, edges, dom) if hum.is_humanoid(arm) else None
+
 def set_frame(f):
     sc.frame_set(int(f)); bpy.context.view_layer.update()
 
 actions = [a for a in bpy.data.actions if any(fc.data_path.startswith("pose.bones") for fc in a.fcurves)]
 report = dict(file=os.path.basename(glb), height_m=round(H, 3), fps=fps, static=static, actions={}, issues=[])
+if body:
+    lost = hum.missing_clips([a.name for a in actions])
+    if lost: report["issues"].append(dict(level="FAIL", action="-", what=f"faltan clips: {', '.join(lost)}"))
+    if fbx_path:
+        base_stats, base_fail = hum.compare_with_source(body, me, c0, fbx_path)
+        report["base"] = base_stats
+        report["issues"] += [dict(level="FAIL", action="reposo horneado", what=w) for w in base_fail]
+        print("QA base:", json.dumps(base_stats))
+    else: report["issues"].append(dict(level="FAIL", action="reposo horneado", what="falta --fbx: el horneado queda sin medir"))
 heats, worst_frames = {}, {}
 for act in actions:
     ad.action = act
@@ -172,6 +192,7 @@ for act in actions:
     heat = np.zeros(V); m = dict(min_z=float(c0[:, 2].min()), min_z_bone=str(dom[int(c0[:, 2].argmin())]), stretch=1.0, compress=1.0, fold=0.0, fold_frac=0.0, collapse=1.0, max_growth_cm=0.0, bad_edge_frac=0.0,
                                   seam_open=0.0, island_gap=0.0, worst_frame=f0, worst_score=0.0)
     prev, prev_w, frozen, frozen_max = None, None, 0, 0
+    pose = hum.PoseStats()
     ang = dict(speed=0.0, speed_bone="", accel=0.0, accel_bone="", accel_frame=f0, rest_rot=0.0, rest_bone="")
     for f in range(f0, f1 + 1):
         set_frame(f)
@@ -180,6 +201,7 @@ for act in actions:
         vis = np.abs(L - L0) > MIN_ABS_CHANGE        # solo cuentan cambios que se ven
         r = np.ones(E); r[okE & vis] = L[okE & vis] / L0[okE & vis]
         A, _ = tri_area(c); ar = np.ones(len(tris)); okA = A0 > FOLD_MIN_AREA; ar[okA] = A[okA] / A0[okA]
+        if body: pose = body.measure(pose, f, c, L, L0, act.name.startswith("reposo"), hum.checks_pose(f, f0))
         fold = np.where(okD, np.clip(dihedral(n) - D0, 0, None), 0.0)
         bad = (r > STRETCH_FAIL) | (r < COMPRESS_FAIL)
         sopen = np.linalg.norm(c[seams[:, 0]] - c[seams[:, 1]], axis=1).max() if len(seams) else 0.0
@@ -239,6 +261,9 @@ for act in actions:
     def issue(level, what): report["issues"].append(dict(level=level, action=act.name, what=what))
     if m["stretch"] > STRETCH_WARN: issue("WARN", f"arista estirada x{m['stretch']:.2f}")
     if m["compress"] < COMPRESS_WARN: issue("WARN", f"arista comprimida x{m['compress']:.2f}")
+    if body:
+        m.update(pose.as_dict())
+        for what in pose.failures(): issue("FAIL", what)
     if m["min_z"] < -FLOOR_FAIL: issue("FAIL", f"atraviesa el suelo {-m['min_z']*100:.0f} cm ({m['min_z_bone']})")
     if m["max_growth_cm"] > TEAR_FAIL * 100: issue("FAIL", f"desgarro: arista crece {m['max_growth_cm']:.1f} cm")
     if m["bad_edge_frac"] > BAD_EDGE_FRACTION_FAIL: issue("FAIL", f"{m['bad_edge_frac']*100:.2f}% de aristas fuera de rango")
