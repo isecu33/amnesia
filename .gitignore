@@ -12,4 +12,5 @@ replays/
 *.cand.glb
 *.prev.glb
 nav_log.txt
+__pycache__/
 packages/client/test-results/
