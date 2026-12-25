@@ -15,10 +15,10 @@ versión anterior en `assets/<animal>/<animal>-rig.glb` para comparar.
 ## Procedimiento
 
 1. Por cada GLB candidato y su versión anterior:
-   `D:\Programas\blender.exe -b --python tools/rig/rig_qa.py -- <glb> <informe.json> <dir_renders>`
+   `blender -b --python tools/rig/rig_qa.py -- <glb> <informe.json> <dir_renders> --fbx assets/<animal>/<animal>.fbx`
    (usa una carpeta de salida distinta para cada uno; no escribas en `assets/` ni en `tools/`).
 2. Lee los JSON: `verdict`, `issues`, y por animación `bad_edge_frac`, `max_growth_cm`,
-   `fold_frac`, `seam_open`, `island_gap`, `accel`, `frozen_s`, `bad_by_bone`.
+   `fold_frac`, `shred_frac`, `hand_inside`, `face_pitch`, `face_visible`, `seam_open`, `island_gap`, `accel`, `frozen_s`, `bad_by_bone`.
 3. **Mira los renders** con Read (no te fíes solo de los números):
    - `*_reposo_bind_tex.png`: la pose base. ¿Malla limpia, sin pinchos, manos y pies enteros?
    - `*_calor_*.png` (3/4, lado, atrás) del peor fotograma: ¿zonas rojas amplias? ¿dónde?

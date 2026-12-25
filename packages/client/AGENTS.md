@@ -19,7 +19,7 @@ packages/client/
 │   ├── main.tsx              [src]  bootstrap React
 │   ├── net/                  [src]  WebSocket/Colyseus.js — client.ts, saved-session.ts
 │   ├── state/                [src]  estado global Zustand — store.ts, subtitles.ts
-│   ├── scene/                [src]  Three.js — world.ts (orquestador), layout.ts (herradura, poses de cámara, anclajes), camera-rig.ts, characters.ts (marionetas) + species.ts/poses.ts/rig-math.ts, rig-models.ts (animales `assets/*/*-rig.web.glb` en la mesa, carga perezosa; `?rigs=0` los quita), cards.ts (InstancedMesh de cartas), my-hands.ts, map-builder.ts + maps/ (descriptores de mapa), hud-layer.ts (HUD diegética: vela-reloj, tótem de ¡ÚLTIMA!, teclas grabadas), postfx.ts (render pixel + paleta), pixel.ts, textures.ts, palette.ts, reconcile.ts, anim-lock.ts
+│   ├── scene/                [src]  Three.js — world.ts (orquestador), layout.ts (herradura, poses de cámara, anclajes), camera-rig.ts, characters.ts (marionetas) + species.ts/poses.ts/rig-math.ts, rig-models.ts (animales `assets/*/*-rig.web.glb` en la mesa, carga perezosa; `?rigs=0` los quita) + seated-arms.ts (manos ancladas de los sentados), cards.ts (InstancedMesh de cartas), my-hands.ts, map-builder.ts + maps/ (descriptores de mapa), hud-layer.ts (HUD diegética: vela-reloj, tótem de ¡ÚLTIMA!, teclas grabadas), postfx.ts (render pixel + paleta), pixel.ts, textures.ts, palette.ts, reconcile.ts, anim-lock.ts
 │   ├── presenter/             [src]  cola FIFO de eventos + timelines GSAP — queue.ts, timelines.ts; hud-model.ts (estado → indicadores de la HUD diegética) + hud-v2.ts (`deriveHudV2`: presagio/cadena/aro de robo desde PlayerView); effects.ts (identidad por efecto), effect-banner.ts (modelo del anuncio de efecto), play-effects.ts (efectos de estado al reproducir, no al recibir)
 │   ├── vfx/                   [src]  efectos visuales — particles.ts (pools de partículas pixel, halos, ondas), sequences.ts (secuencias por evento), screen.ts (destello/viñeta/trauma → uniformes de postfx.ts), effect-fx.ts (VFX propio por efecto), reduced-cues.ts (pistas no cinéticas) + vfx.test.ts
 │   ├── audio/                  [src]  SFX vía WebAudio — audio.ts
@@ -98,6 +98,7 @@ Si una ruta de este mapa deja de existir, re-ejecuta `/project-map`.
 
 ## Cambios estructurales recientes
 
+- 2026-12-25 — `src/scene/seated-arms.ts` (+test) y `rig-models.test.ts`: capa de pose de los personajes sentados (D-074).
 - 2026-11-16 — pulido P1–P4 (docs/06): presenter/effects.ts, effect-banner.ts, play-effects.ts; vfx/effect-fx.ts, reduced-cues.ts; hud/EffectBanner.tsx, effect-banner.css, CardChip.tsx, ActionIcon.tsx, hint-store.ts; ui/swap-selection.ts, CharacterCarousel.tsx, ui/title/; scene/reactions.test.ts.
 
 - 2026-11-15 — `src/hud/seat-avoid.ts` (+test) añadido: las etiquetas de asiento esquivan la placa de turno.

@@ -509,3 +509,26 @@ en el lobby). `joined` se envía solo como respuesta a `hello` (issue #25). Issu
 Nunca tuvieron manejador en `TotemRoom`: la entrada va por `create`/`join` + `hello`, y la
 reconexión por `join` con `token`. Se retiran las claves y sus esquemas. Quitar claves cambia el
 contrato: `PROTOCOL_VERSION` pasa de 2 a 3. Issue #29.
+
+## D-074 · 2026-12-25 · oso, zorro y ciervo con pipeline de rig propio y QA endurecido
+**Causa raíz** de las distorsiones: huesos y radios de peso puestos a ojo que no coincidían con la
+malla (antebrazo partido entre dos huesos, manga pegada al torso) y un horneado de la pose sentada
+con Corrective Smooth que dejaba las tiras dentro del reposo. `rig_qa.py` medía contra ese mismo
+reposo y por eso aprobaba. Descartado como causa: piezas sueltas (cada FBX es una sola pieza cerrada).
+**Decisión:** los tres pasan a `tools/rig/rig_humanoide.py`: segmentación geodésica de brazos y
+piernas, difusión armónica en el tronco, ≤ 4 influencias, pose sentada con ARAP e IK analítico con
+polo de codo constante. Sin huesos twist: la torsión grande se reparte en el horneado. Búho, cuervo
+y serpiente siguen en `rig_animal.py` sin cambios.
+**QA:** `qa_humanoide.py` añade, solo para estos tres, tiras, daño del reposo respecto al FBX
+(`--fbx`, obligatorio), mano dentro del cuerpo, cara agachada o tapada, morro cizallado, brazo bajo el
+tablero, manos fuera de la mesa y clips que falten; los mide a los 30 fps del contrato. Los umbrales
+previos no se relajan. Los GLB anteriores de los tres suspenden.
+**Cliente (`rig-models.ts`, solo personajes sentados):**
+- `layerOnBone` con salida = entrada perdía el giro del clip y doblaba la capa. Se corrige para los
+  sentados; aves y serpiente conservan el efecto porque están ajustadas a él: queda por revisar.
+- `seatedPitch` limita la inclinación a `SEATED_BOW_MAX`, y durante un clip la capa solo aporta
+  `CLIP_LAYER_SHARE`: los clips ya inclinan y giran por su cuenta.
+- Al inclinar el tronco las manos se hundían en la mesa: `seated-arms.ts` las devuelve a donde las dejó
+  el clip con IK de dos huesos, y retira la capa antes de cada fotograma para que no se acumule.
+Antes y después en `docs/img/d-074/`.
+Contrato intacto: mismos clips, 30 fps, agarre en f22 y suelta en f92. Sin dependencias nuevas.
