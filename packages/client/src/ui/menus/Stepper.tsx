@@ -43,7 +43,8 @@ export function Stepper(props: Props): JSX.Element {
   const valid = (n: number): boolean => Number.isInteger(n) && n >= min && n <= max;
   const typed = Number(draft);
   // Dos pulsaciones seguidas suman sobre el borrador, sin esperar al eco del servidor.
-  const base = valid(typed) ? typed : value;
+  // Con un borrador inválido manda lo último pedido, que el servidor quizá aún no ha devuelto.
+  const base = valid(typed) ? typed : (pending.current ?? value);
 
   const edit = (raw: string): void => {
     setDraft(raw);

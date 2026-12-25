@@ -9,17 +9,26 @@ const PIXEL_HEIGHTS = [270, 360, 540, 720, 0];
 const FOCUSABLE = 'button, select, input';
 
 /** Ajustes accesibles siempre (docs/02 §5.4). */
-export function SettingsPanel({ onClose }: { onClose: () => void }): JSX.Element {
+export function SettingsPanel({
+  onClose,
+  returnFocus = true,
+}: {
+  onClose: () => void;
+  /** En la mesa no: un botón enfocado se queda con Espacio/Enter, que ahí son atajos. */
+  returnFocus?: boolean;
+}): JSX.Element {
   const s = useSettings();
   const t = makeT(s.lang);
   const rootRef = useRef<HTMLDivElement>(null);
+  const returnFocusRef = useRef(returnFocus);
+  returnFocusRef.current = returnFocus;
 
-  // El foco entra al abrir y vuelve a donde estaba al cerrar.
+  // El foco entra al abrir y, fuera de la mesa, vuelve a donde estaba al cerrar.
   useEffect(() => {
     const opener = globalThis.document.activeElement;
     rootRef.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus();
     return () => {
-      if (opener instanceof HTMLElement) opener.focus();
+      if (returnFocusRef.current && opener instanceof HTMLElement) opener.focus();
     };
   }, []);
 
