@@ -6,6 +6,7 @@ import { useStore } from '../../state/store.js';
 import { useSettings } from '../../settings/store.js';
 import { App } from '../App.js';
 import { Score } from '../Score.js';
+import { SettingsPanel } from '../../hud/SettingsPanel.js';
 import { Stepper } from './Stepper.js';
 
 const joinRoom = vi.fn();
@@ -119,6 +120,15 @@ describe('Stepper', () => {
     fireEvent.blur(input);
     expect(input.value).toBe('30');
   });
+
+  it('salir con un borrador inválido no pierde lo pedido y aún sin confirmar', () => {
+    const { onCommit, input } = setup(30);
+    fireEvent.change(input, { target: { value: '45' } });
+    fireEvent.change(input, { target: { value: '450' } });
+    fireEvent.blur(input);
+    expect(onCommit.mock.calls).toEqual([[45]]);
+    expect(input.value).toBe('45');
+  });
 });
 
 describe('unirse a una sala que no admite', () => {
@@ -163,6 +173,15 @@ describe('Ajustes con teclado', () => {
     fireEvent.keyDown(first, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.activeElement).toBe(opener);
+  });
+
+  it('en la mesa no devuelve el foco al botón: se quedaría con Espacio y Enter', () => {
+    render(<button type="button">abrir</button>);
+    const opener = screen.getByRole('button', { name: 'abrir' });
+    opener.focus();
+    const panel = render(<SettingsPanel onClose={() => undefined} returnFocus={false} />);
+    panel.unmount();
+    expect(document.activeElement).not.toBe(opener);
   });
 });
 
