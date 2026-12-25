@@ -156,13 +156,7 @@ describe('capa procedural del rig', () => {
     const clip = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.3);
     const parent = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), 0.8);
     const delta = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.4);
-    const apart = layerOnBone(
-      new THREE.Quaternion(),
-      clip,
-      parent,
-      delta,
-      new THREE.Quaternion(),
-    );
+    const apart = layerOnBone(new THREE.Quaternion(), clip, parent, delta, new THREE.Quaternion());
     const bone = clip.clone();
     layerOnBone(bone, bone, parent, delta, new THREE.Quaternion());
     expect(bone.angleTo(apart)).toBeLessThan(1e-6);
