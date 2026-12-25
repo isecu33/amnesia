@@ -75,7 +75,8 @@ export function layerOnBone(
 ): THREE.Quaternion {
   scratch.copy(parentInChar).invert(); // P⁻¹
   scratch.multiply(delta).multiply(parentInChar); // P⁻¹·D·P
-  return out.copy(scratch).multiply(bone);
+  // Se acumula en `scratch`: copiar antes a `out` pisaría `bone` cuando son el mismo (D-078).
+  return out.copy(scratch.multiply(bone));
 }
 
 /** Pequeño tope de ángulos del cuello para que un objetivo cerca del cuerpo no rompa el cuello. */

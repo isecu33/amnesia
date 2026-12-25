@@ -1,6 +1,6 @@
 ---
 name: blender-rig
-description: Rigging, pesos y animación de los animales de TÓTEM en Blender 4.2 headless (tools/rig/rig_humanoide.py para oso, zorro y ciervo; tools/rig/rig_animal.py para el resto) y su validación automática (tools/rig/rig_qa.py + agente rig-validator). Úsala siempre que toques un rig, pesos, poses o animaciones de assets/<animal>/, cuando una malla se vea rota/estirada al moverse o cuando un movimiento parezca robótico.
+description: Rigging, pesos y animación de los animales de TÓTEM en Blender 4.2 headless (tools/rig/rig_humanoide.py para oso, zorro y ciervo; tools/rig/aves_serpiente.py para búho, cuervo y serpiente) y su validación automática (tools/rig/rig_qa.py + agente rig-validator). Úsala siempre que toques un rig, pesos, poses o animaciones de assets/<animal>/, cuando una malla se vea rota/estirada al moverse o cuando un movimiento parezca robótico.
 ---
 
 # Rig y animación de TÓTEM (Blender 4.2)
@@ -19,7 +19,10 @@ blender -b --python tools/rig/rig_qa.py -- <salida>.glb <informe>.json <dir_rend
 blender -b --python tools/rig/rig_web.py -- assets/<animal>/<animal>-rig.glb assets/<animal>/<animal>-rig.web.glb
 ```
 
-Búho, cuervo y serpiente: igual, con `rig_animal.py` en el primer paso.
+Búho, cuervo y serpiente (D-075, D-078): igual, con `aves_serpiente.py` en el primer paso y además
+`aves_serpiente_qa.py -- <animal> <salida>.glb <informe>.json assets/<animal>/<animal>.fbx`.
+`tools/rig/aves_serpiente_todo.ps1 -Out <dir>` hace los cuatro pasos y copia a `assets/` si pasan.
+`rig_animal.py` ya no genera ninguno de los seis.
 `tools/rig/rig_all.ps1 -Out <dir>` elige el script de cada animal, genera y pasa el QA; no copia a `assets/`.
 
 1. Genera el GLB en una carpeta temporal, **no** encima de `assets/` hasta que pase el QA.
@@ -86,9 +89,6 @@ roturas: el QA las suelda por posición. La fuente FBX es una sola pieza cerrada
   animal hundiéndose 45 cm en el suelo.
 - **La raíz no deforma** (`use_deform = False`); las colas largas llevan hueso propio (`cola`)
   que se apoya hacia atrás al sentarse; las suelas bajo el suelo se aplastan al hornear.
-- **Gesto sin IK (aves, serpiente):** `AMP` reduce el giro del ala/garra, pero bajarlo demasiado
-  deja el ala abierta hacia atrás en vez de hacia la carta (el validador lo marcó como
-  regresión de plausibilidad). Falta un gesto propio con IK para las alas.
 - **No quites pesos por radio cerca de la cabeza** sin medirlo: forzar el cuello de pelo al
   pecho creó un corte cabeza/pecho peor que el original.
 
@@ -111,6 +111,18 @@ roturas: el QA las suelda por posición. La fuente FBX es una sola pieza cerrada
   siempre en una partida, no solo en la preview.
 - `dedos_1` debe seguir siendo el primer hijo de `mano`: el cliente ancla ahí la carta.
 - Ajustes por animal en `BODIES` (articulaciones, radios, inclinación, muñecas).
+
+## Búho, cuervo y serpiente (`aves_serpiente*.py`)
+
+- **Todos se sientan tras la mesa, también las aves** (D-078): mismo origen, borde y carta para los seis,
+  sin casos especiales en el cliente. `Anatomy.seat_scale`/`seat_rise` agrandan y suben la figura al
+  final; las poses se escriben en el marco de la figura (pies en z=0).
+- **Pesos por la superficie, no por distancia en el aire:** difusión armónica desde semillas anatómicas,
+  con enlaces entre las capas (capa, plumas, brazo) para que no se crucen.
+- **La pose base (`bind`) va a medio camino entre `rest` y `reach`**, tronco incluido: reparte el
+  estiramiento de las plumas de la espalda. Los giros de tronco de los clips se suman a los de `bind`.
+- **`twist` tumba el ala** hacia fuera: con las plumas colgando, el ala no puede apoyarse en la mesa.
+- `agarre` debe seguir siendo el primer hijo de `mano`: el cliente ancla ahí la carta.
 
 ## Animación natural
 

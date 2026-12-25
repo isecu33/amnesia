@@ -59,7 +59,7 @@ No hay carpetas de build versionadas (`dist/`, `node_modules/`) — cada paquete
 | endpoint/handler/lógica del servidor autoritativo | `packages/server/src/` (`room.ts` = sala Colyseus, `session.ts`, `bots.ts`, `clock.ts`, `replay.ts`) |
 | pantalla/render/UI del cliente | `packages/client/src/` — ver capas en `packages/client/AGENTS.md` (`net`→`state`→`presenter`→`scene`/`vfx`/`audio`→`ui`) |
 | fuzzing / verificación de invariantes bot-vs-bot | `tools/sim/src/index.ts` |
-| rig, pesos o animación de un animal 3D | oso/zorro/ciervo: `tools/rig/rig_humanoide.py` (+ `humanoide_malla.py`); búho/cuervo/serpiente: `tools/rig/aves_serpiente*.py` (+ `rig_qa.py`, skill `blender-rig`, agente `rig-validator`) → salida `assets/<animal>/<animal>-rig.glb` y, con `rig_web.py`, `<animal>-rig.web.glb` (la que carga el juego); preview en `packages/client/rig-preview.html` |
+| rig, pesos o animación de un animal 3D | oso/zorro/ciervo: `tools/rig/rig_humanoide.py` (+ `humanoide_malla.py`); búho/cuervo/serpiente: `tools/rig/aves_serpiente*.py` (+ `rig_qa.py` y `aves_serpiente_qa.py`, skill `blender-rig`, agente `rig-validator`) → salida `assets/<animal>/<animal>-rig.glb` y, con `rig_web.py`, `<animal>-rig.web.glb` (la que carga el juego); preview en `packages/client/rig-preview.html` |
 | retrato de perfil de un animal | `tools/portraits/portrait_render.py` y luego `portrait_pixelate.py` → genera `packages/client/src/scene/portrait-data.ts` (no editar a mano); tamaños en pantalla en `ui/portraits.css` |
 | test | co-ubicado junto al código (`*.test.ts`/`*.test.tsx`), no en `__tests__/` — ver convención en §5 de cada paquete |
 | reglas del juego / vocabulario canónico | consultar (no editar sin ADR) `docs/01-gdd-y-reglas-totem.md` y skill `totem-vocabulario` |
@@ -99,6 +99,7 @@ desactualizado: re-ejecuta `/project-map`.
 
 ## Cambios estructurales recientes
 
+- 2026-12-25 — los seis rigs comparten marco de mesa; `rig_all.ps1` enruta a `rig_humanoide.py` o `aves_serpiente.py` y `rig_animal.py` queda sin uso. Capturas en `docs/img/d-078/` (D-078).
 - 2026-12-25 — `tools/rig/rig_humanoide.py`, `humanoide_malla.py` y `qa_humanoide.py`: pipeline y QA propios de oso, zorro y ciervo (D-074).
 - 2026-12-25 — `tools/portraits/` (retratos de perfil desde los FBX, D-076); detalle de cliente en `packages/client/AGENTS.md`.
 

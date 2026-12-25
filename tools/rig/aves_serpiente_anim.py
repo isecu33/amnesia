@@ -22,42 +22,45 @@ GRIP_KEYS = (22, 25)        # la mano ya está quieta en la carta cuando el clie
 RELEASE_KEYS = (91, 95)     # y vuelve a estarlo cuando la suelta (94)
 
 
-def arm(side: str, grip: tuple, hand: tuple, pole: tuple, plant: float = 0.0, fin: float = 0.0) -> Ctrl:
-    """Agarre (dónde queda el punto de sujeción), dirección de la mano y del codo: (fuera, delante, arriba)."""
-    keys = ("gx", "gf", "gz", "hx", "hf", "hz", "px", "pf", "pz", "plant", "fin")
-    return {f"{k}.{side}": float(x) for k, x in zip(keys, (*grip, *hand, *pole, plant, fin))}
+def arm(side: str, grip: tuple, hand: tuple, pole: tuple, plant: float = 0.0, fin: float = 0.0,
+        twist: float = 0.0) -> Ctrl:
+    """Agarre (dónde queda el punto de sujeción), dirección de la mano y del codo: (fuera, delante, arriba).
+
+    `plant` = 1 fija la mano a la mesa (no la arrastra el tronco); `twist` (grados) tumba el ala hacia fuera."""
+    keys = ("gx", "gf", "gz", "hx", "hf", "hz", "px", "pf", "pz", "plant", "fin", "twist")
+    return {f"{k}.{side}": float(x) for k, x in zip(keys, (*grip, *hand, *pole, plant, fin, twist))}
 
 
 BODY = ("hip", "spine", "chest", "neckp", "headp", "headr", "hipy", "spiney", "chesty", "necky", "heady", "tail")
 ZERO: Ctrl = {k: 0.0 for k in BODY}
 
+WING = 20    # grados: las plumas del cuervo se tumban sobre la mesa en vez de colgar contra ella
+
 # rest: pose del bucle · bind: pose horneada (a medio camino entre el reposo y los gestos: reparte el giro)
 POSES: dict[str, dict[str, Ctrl]] = {
+    # Aves: marco de la figura (ver `Anatomy.seat`); el tablero queda en z ≈ .209 (búho) y .200 (cuervo).
     "buho": dict(
-        bind={**arm("D", (.095, .225, .175), (-.35, .75, -.45), (.6, -.6, -.6)),
-              **arm("I", (.090, .220, .185), (-.45, .72, -.40), (.6, -.6, -.6))},
-        # alas recogidas delante del vientre, una sobre otra
-        rest={**arm("D", (.062, .200, .170), (-.72, .58, -.32), (.6, -.6, -.6)),
-              **arm("I", (.055, .215, .198), (-.74, .56, -.30), (.6, -.6, -.6))},
-        prep={"hip": -3, "chest": -2, "headp": 10, "tail": 4, **arm("D", (.090, .205, .200), (-.45, .75, -.25), (.6, -.6, -.6))},
-        reach={"hip": 13, "spine": 3, "chest": 5, "neckp": 0, "headp": 4, "tail": -4,
-               **arm("D", (.100, .245, .068), (.0, .80, -.60), (.7, -.4, .1), 1),
-               **arm("I", (.075, .200, .185), (-.60, .60, -.45), (.7, -.6, -.5))},
-        lift={"hip": -1, "chest": 0, "headp": 12, "tail": 2, **arm("D", (.085, .240, .305), (-.20, .75, .45), (.7, -.3, -.7), 1, -6)},
-        hold={"hip": -2, "chest": -1, "headp": 10, "headr": 5, "heady": -4, "tail": 3,
-              **arm("D", (.080, .235, .325), (-.22, .72, .50), (.7, -.3, -.7), 1, -6)}),
+        bind={**arm("D", (.123, .288, .273), (-.26, .89, -.33), (.7, -.4, -.5), 1),
+              **arm("I", (.123, .288, .273), (-.26, .89, -.33), (.7, -.4, -.5), 1)},
+        rest={**arm("D", (.130, .253, .258), (-.42, .86, -.25), (.7, -.4, -.5), 1),
+              **arm("I", (.130, .253, .258), (-.42, .86, -.25), (.7, -.4, -.5), 1)},
+        prep={"hip": -2, "chest": -2, "headp": 8, "tail": 2, **arm("D", (.128, .250, .290), (-.25, .90, -.25), (.7, -.4, -.5), 1)},
+        reach={"hip": 7, "spine": 4, "chest": 6, "neckp": -2, "headp": 4, "tail": -4,
+               **arm("D", (.092, .390, .264), (.0, .92, -.36), (.7, -.4, -.3), 1)},
+        lift={"hip": -1, "chest": 0, "headp": 10, "tail": 1, **arm("D", (.085, .280, .345), (-.20, .75, .50), (.7, -.3, -.7), 1, -6)},
+        hold={"hip": -2, "chest": -1, "headp": 8, "headr": 5, "heady": -4, "tail": 2,
+              **arm("D", (.080, .275, .360), (-.22, .72, .55), (.7, -.3, -.7), 1, -6)}),
     "cuervo": dict(
-        bind={**arm("D", (.190, .220, .180), (.05, .75, -.55), (.6, -.3, .7)),
-              **arm("I", (.190, .220, .180), (.05, .75, -.55), (.6, -.3, .7))},
-        rest={**arm("D", (.205, .100, .130), (.05, .30, -.95), (.6, -.3, .7)),
-              **arm("I", (.205, .100, .130), (.05, .30, -.95), (.6, -.3, .7))},
-        prep={"hip": -4, "chest": -2, "headp": 6, **arm("D", (.235, .100, .145), (.15, .25, -.95), (.6, -.3, .7))},
-        reach={"hip": 15, "spine": 4, "chest": 6, "neckp": 0, "headp": 4, "tail": -10,
-               **arm("D", (.115, .250, .096), (-.05, .85, -.48), (.8, -.2, .6), 1),
-               **arm("I", (.245, .090, .185), (.20, .20, -.92), (.6, -.3, .7))},
-        lift={"hip": -1, "chest": 0, "headp": 12, **arm("D", (.130, .280, .215), (-.22, .87, .0), (.8, -.2, .4), 1)},
-        hold={"hip": -2, "chest": -1, "headp": 9, "headr": 9, "heady": -5,
-              **arm("D", (.125, .275, .225), (-.24, .86, .02), (.8, -.2, .4), 1)}),
+        bind={"hip": 3, "spine": 1, "chest": 2, **arm("D", (.124, .340, .253), (-.06, .92, -.31), (.8, -.3, .4), 1, 0, WING),
+              **arm("I", (.132, .325, .250), (-.08, .92, -.31), (.8, -.3, .4), 1, 0, WING)},
+        rest={**arm("D", (.158, .275, .247), (-.15, .92, -.30), (.8, -.3, .4), 1, 0, WING),
+              **arm("I", (.158, .275, .247), (-.15, .92, -.30), (.8, -.3, .4), 1, 0, WING)},
+        prep={"hip": -2, "chest": -2, "headp": 6, **arm("D", (.160, .270, .270), (-.10, .92, -.25), (.8, -.3, .4), 1, 0, WING)},
+        reach={"hip": 3, "spine": 2, "chest": 2, "chesty": 5, "neckp": -1, "headp": 2, "heady": -5, "tail": -3,
+               **arm("D", (.095, .365, .243), (-.02, .95, -.28), (.8, -.2, .4), 1, 0, WING)},
+        lift={"hip": -1, "chest": 0, "headp": 10, **arm("D", (.120, .300, .345), (-.22, .90, .15), (.8, -.2, .2), 1, 0, WING)},
+        hold={"hip": -2, "chest": -1, "headp": 8, "headr": 7, "heady": -5,
+              **arm("D", (.115, .295, .374), (-.24, .88, .18), (.8, -.2, .2), 1, 0, WING)}),
     "serpiente": dict(
         bind={**arm("D", (.130, .335, .505), (-.10, .90, -.33), (.75, -.2, -.6), 1),
               **arm("I", (.130, .335, .505), (-.10, .90, -.33), (.75, -.2, -.6), 1)},
@@ -71,9 +74,11 @@ POSES: dict[str, dict[str, Ctrl]] = {
               **arm("D", (.090, .295, .650), (-.22, .72, .60), (.7, -.1, -.7), 1)}),
 }
 # Reparto del giro al mirar (grados): las aves giran casi solo la cabeza; la serpiente ondula entera.
-LOOK = {"buho": dict(hipy=1, spiney=5, chesty=9, necky=13, heady=14, headr=5),
+LOOK = {"buho": dict(hipy=2, spiney=5, chesty=9, necky=9, heady=13, headr=4),
         "cuervo": dict(hipy=2, spiney=3, chesty=5, necky=14, heady=22, headr=9),
         "serpiente": dict(hipy=4, spiney=7, chesty=9, necky=12, heady=12, headr=3)}
+# Al mirar, las manos de las aves siguen al tronco: fijas a la mesa, el hombro se estira.
+LOOK_PLANT = {"buho": .0, "cuervo": .0, "serpiente": 1.0}
 BREATH = {"buho": 1.6, "cuervo": 1.8, "serpiente": 1.4}      # grados de pecho
 SWAY = {"buho": .6, "cuervo": .6, "serpiente": 2.0}          # vaivén lateral de la columna
 CLAVICLE = {"buho": .18, "cuervo": .22, "serpiente": .18}    # parte del giro del brazo que toma el hombro
@@ -116,8 +121,9 @@ def clip_keys(animal: str, clip: str) -> list[tuple[int, Ctrl]]:
                 (42, pose["lift"]), (58, pose["hold"]), (74, pose["lift"]),
                 (RELEASE_KEYS[0], pose["reach"]), (RELEASE_KEYS[1], pose["reach"]), (end, rest)]
     d = 1 if clip == "mirar_izq" else -1
-    look = {k: v * d for k, v in LOOK[animal].items()}
-    past = {k: v * 1.08 for k, v in look.items()}
+    free = {f"plant.{side}": LOOK_PLANT[animal] for side in SIDE}
+    look = {k: v * d for k, v in LOOK[animal].items()} | free
+    past = {k: v * 1.08 * d for k, v in LOOK[animal].items()} | free
     return [(1, rest), (4, {**rest, "heady": -2.0 * d}), (14, {**rest, **look}), (29, {**rest, **past}), (end, rest)]
 
 
@@ -172,7 +178,12 @@ def apply_controls(animal: str, bones: list[Bone], c: Ctrl) -> tuple[Pose, float
         wrist = g - h * reach_len
         pose.aim(f"hombro.{side}", wrist - pose.head(f"hombro.{side}"), CLAVICLE[animal])
         short = max(short, pose.reach(side, wrist, pole))
+        turn = c[f"twist.{side}"] * s / 2   # a medias entre antebrazo y mano: la muñeca no se estrangula
+        if turn:
+            pose.twist(f"antebrazo.{side}", turn)
         pose.aim(f"mano.{side}", h)
+        if turn:
+            pose.twist(f"mano.{side}", turn)
         if c[f"fin.{side}"]:
             pose.pitch(f"dedos.{side}", c[f"fin.{side}"])
     return pose, short

@@ -17,6 +17,8 @@ versión anterior en `assets/<animal>/<animal>-rig.glb` para comparar.
 1. Por cada GLB candidato y su versión anterior:
    `blender -b --python tools/rig/rig_qa.py -- <glb> <informe.json> <dir_renders> --fbx assets/<animal>/<animal>.fbx`
    (usa una carpeta de salida distinta para cada uno; no escribas en `assets/` ni en `tools/`).
+   Para búho, cuervo y serpiente, además:
+   `blender -b --python tools/rig/aves_serpiente_qa.py -- <animal> <glb> <informe.json> assets/<animal>/<animal>.fbx`
 2. Lee los JSON: `verdict`, `issues`, y por animación `bad_edge_frac`, `max_growth_cm`,
    `fold_frac`, `shred_frac`, `hand_inside`, `face_pitch`, `face_visible`, `seam_open`, `island_gap`, `accel`, `frozen_s`, `bad_by_bone`.
 3. **Mira los renders** con Read (no te fíes solo de los números):
@@ -33,7 +35,7 @@ versión anterior en `assets/<animal>/<animal>-rig.glb` para comparar.
    - `_huesos`: muñeca donde empieza la mano (nunca en la punta de los dedos), codo donde se
      dobla la malla, dedos o punta del ala hasta su extremo real.
    - La mano o la punta del ala llega a la carta y la carta viaja pegada a ella. No flota.
-   - Reposo creíble: nada de alas en T sobre la mesa ni brazos dentro del torso.
+   - Los seis, sentados tras el borde (también las aves). Reposo creíble: nada de alas en T ni brazos dentro del torso.
    - Malla sin roturas ni distorsión respecto a la figura base.
    - Movimiento sin saltos entre capturas consecutivas.
    Para medir la distorsión respecto a la figura base, ejecuta `tools/rig/rig_base_diff.py` sobre
@@ -41,7 +43,7 @@ versión anterior en `assets/<animal>/<animal>-rig.glb` para comparar.
 
 ## Veredicto
 
-- **FAIL** si `rig_qa.py` da FAIL, si hay regresión, o si en los renders ves una rotura
+- **FAIL** si `rig_qa.py` o `aves_serpiente_qa.py` dan FAIL, si hay regresión, o si en los renders ves una rotura
   evidente aunque los números pasen (dilo con el nombre del PNG y la zona).
 - **FAIL** también si alguna captura del navegador incumple algo del punto 5.
 - **PASS** en otro caso; lista los WARN que viste en los renders y si son aceptables.

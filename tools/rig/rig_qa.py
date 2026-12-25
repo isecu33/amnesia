@@ -50,8 +50,7 @@ glb, out_json = args[:2]
 rdir = args[2] if len(args) > 2 else None
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
-with open(glb, "rb") as fh: seated = b'"muslo.D"' in fh.read(4_000_000)   # la cabecera JSON del GLB va al principio
-if seated: bpy.context.scene.render.fps = 30   # fotogramas del contrato; el resto conserva los 24 con que se calibró
+bpy.context.scene.render.fps = 30   # los del contrato: con otros, el importador reparte las claves entre fotogramas y se saltan
 bpy.ops.import_scene.gltf(filepath=glb)
 sc = bpy.context.scene
 arm = next(o for o in bpy.data.objects if o.type == "ARMATURE")

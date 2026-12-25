@@ -152,6 +152,22 @@ describe('capa procedural del rig', () => {
     expect(out.angleTo(bone)).toBeLessThan(1e-6);
   });
 
+  it('con salida = entrada conserva el giro del clip y no dobla la capa (D-078)', () => {
+    const clip = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.3);
+    const parent = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), 0.8);
+    const delta = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.4);
+    const apart = layerOnBone(
+      new THREE.Quaternion(),
+      clip,
+      parent,
+      delta,
+      new THREE.Quaternion(),
+    );
+    const bone = clip.clone();
+    layerOnBone(bone, bone, parent, delta, new THREE.Quaternion());
+    expect(bone.angleTo(apart)).toBeLessThan(1e-6);
+  });
+
   it('el cuello tiene tope', () => {
     expect(clampGaze(5, -5)).toEqual({ yaw: 0.7, pitch: -0.4 });
     expect(clampGaze(0.1, 0.1)).toEqual({ yaw: 0.1, pitch: 0.1 });
