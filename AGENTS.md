@@ -23,6 +23,8 @@ totem/
 │   └── client/                      app Vite/React/Three.js → packages/client/AGENTS.md
 ├── tools/sim/               [src]  fuzzer bot-vs-bot contra core (@totem/sim), sin AGENTS.md propio (un solo fichero)
 ├── tools/rig/               [src]  rig + animaciones de animales en Blender headless (rig_humanoide.py para oso/zorro/ciervo, rig_animal.py para el resto, QA rig_qa.py + qa_humanoide.py, versión web rig_web.py, capturas); variantes/ = scripts por animal
+├── tools/rig/               [src]  rig + animaciones de animales en Blender headless (rig_animal.py, QA rig_qa.py, versión web rig_web.py, capturas); variantes/ = scripts por animal
+├── tools/portraits/         [src]  retratos de perfil: busto en Blender + reducción a pixel art (D-076)
 ├── docs/                    [doc]  GDD, arquitectura técnica, plan por WP, decisiones (ADR-lite)
 │   └── archivo/             [doc]  versiones archivadas de esos mismos docs — no editar, histórico
 ├── .claude/                 [cfg]  agentes/comandos/skills/hooks de Claude Code para este repo
@@ -59,6 +61,8 @@ No hay carpetas de build versionadas (`dist/`, `node_modules/`) — cada paquete
 | pantalla/render/UI del cliente | `packages/client/src/` — ver capas en `packages/client/AGENTS.md` (`net`→`state`→`presenter`→`scene`/`vfx`/`audio`→`ui`) |
 | fuzzing / verificación de invariantes bot-vs-bot | `tools/sim/src/index.ts` |
 | rig, pesos o animación de un animal 3D | oso/zorro/ciervo: `tools/rig/rig_humanoide.py` (+ `humanoide_malla.py`); búho/cuervo/serpiente: `tools/rig/rig_animal.py` (+ `rig_qa.py`, skill `blender-rig`, agente `rig-validator`) → salida `assets/<animal>/<animal>-rig.glb` y, con `rig_web.py`, `<animal>-rig.web.glb` (la que carga el juego); preview en `packages/client/rig-preview.html` |
+| rig, pesos o animación de un animal 3D | `tools/rig/rig_animal.py` (+ `rig_qa.py`, skill `blender-rig`, agente `rig-validator`) → salida `assets/<animal>/<animal>-rig.glb` y, con `rig_web.py`, `<animal>-rig.web.glb` (la que carga el juego); preview en `packages/client/rig-preview.html` |
+| retrato de perfil de un animal | `tools/portraits/portrait_render.py` y luego `portrait_pixelate.py` → genera `packages/client/src/scene/portrait-data.ts` (no editar a mano); tamaños en pantalla en `ui/portraits.css` |
 | test | co-ubicado junto al código (`*.test.ts`/`*.test.tsx`), no en `__tests__/` — ver convención en §5 de cada paquete |
 | reglas del juego / vocabulario canónico | consultar (no editar sin ADR) `docs/01-gdd-y-reglas-totem.md` y skill `totem-vocabulario` |
 | decisión de arquitectura nueva | registrar en `docs/decisiones.md`, contrato técnico en `docs/02-arquitectura-tecnica.md` |
@@ -98,6 +102,7 @@ desactualizado: re-ejecuta `/project-map`.
 ## Cambios estructurales recientes
 
 - 2026-12-25 — `tools/rig/rig_humanoide.py`, `humanoide_malla.py` y `qa_humanoide.py`: pipeline y QA propios de oso, zorro y ciervo (D-074).
+- 2026-12-25 — `tools/portraits/` (retratos de perfil desde los FBX, D-076); detalle de cliente en `packages/client/AGENTS.md`.
 
 - 2026-11-16 — `docs/06-plan-pulido-direccion.md` (plan de pulido por WP P1–P4). Ficheros nuevos de cliente en `packages/client/AGENTS.md`; tests de servidor `hostleave.test.ts`, `roomrobust.test.ts`.
 

@@ -1,0 +1,49 @@
+/*
+ * Tamaño en pantalla de los retratos (D-076). Cada variante se dibuja en una rejilla
+ * nativa (hero 64, normal 48, mini 32) y solo se muestra a un múltiplo entero de ella:
+ * así todos los píxeles miden lo mismo. La clase duplicada gana a los tamaños
+ * contextuales de `styles.css` sea cual sea el orden de carga.
+ */
+.portrait.portrait.portrait.portrait {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  image-rendering: pixelated;
+}
+.portrait.portrait.portrait.hero {
+  width: 128px;
+  height: 128px;
+}
+.portrait.portrait.portrait.mini {
+  width: 32px;
+  height: 32px;
+}
+.rank-1 .portrait.portrait.portrait.portrait {
+  width: 96px;
+  height: 96px;
+}
+
+/*
+ * Puesto de un rival en la mesa: busto apoyado en el borde inferior de la etiqueta.
+ * `position` anula la regla de `.table3d canvas`, pensada para la escena.
+ */
+.seat-label .portrait.portrait.portrait.mini {
+  position: static;
+  margin: -12px -2px -3px -6px;
+}
+
+/* Móvil apaisado: poca altura. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .portrait.portrait.portrait.hero {
+    width: 64px;
+    height: 64px;
+  }
+  .rank-1 .portrait.portrait.portrait.portrait {
+    width: 48px;
+    height: 48px;
+  }
+  /* Con 5 rivales las etiquetas ya se tocan: manda el nombre, el animal está justo encima. */
+  .seat-label .portrait.portrait.portrait.mini {
+    display: none;
+  }
+}

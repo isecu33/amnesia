@@ -99,6 +99,7 @@ Si una ruta de este mapa deja de existir, re-ejecuta `/project-map`.
 ## Cambios estructurales recientes
 
 - 2026-12-25 — `src/scene/seated-arms.ts` (+test) y `rig-models.test.ts`: capa de pose de los personajes sentados (D-074).
+- 2026-12-25 — `src/scene/portrait-data.ts` (generado), `src/ui/portraits.css` y `src/ui/portraits.test.tsx` (retratos, D-076).
 - 2026-11-16 — pulido P1–P4 (docs/06): presenter/effects.ts, effect-banner.ts, play-effects.ts; vfx/effect-fx.ts, reduced-cues.ts; hud/EffectBanner.tsx, effect-banner.css, CardChip.tsx, ActionIcon.tsx, hint-store.ts; ui/swap-selection.ts, CharacterCarousel.tsx, ui/title/; scene/reactions.test.ts.
 
 - 2026-11-15 — `src/hud/seat-avoid.ts` (+test) añadido: las etiquetas de asiento esquivan la placa de turno.

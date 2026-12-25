@@ -4,6 +4,8 @@ import type { World } from '../scene/world.js';
 import { useStore } from '../state/store.js';
 import { useSettings } from '../settings/store.js';
 import { resolveName } from '../state/subtitles.js';
+import { seatSpecies } from '../scene/species.js';
+import { SpeciesPortrait } from '../ui/PixelArt.js';
 import { EmoteIcon } from './EmoteIcon.js';
 import { avoidBottomAll, faceBoxes, type Box } from './seat-avoid.js';
 
@@ -52,6 +54,12 @@ export function SeatLabels({
   const seats = useStore((s) => s.lobby?.seats);
   const lang = useSettings((s) => s.lang);
   const players = view.others.length + 1;
+  // Mismo orden que `World`: el respaldo sin especie reservada debe dar el mismo animal.
+  const species = seatSpecies(
+    [view.you.id, ...view.others.map((o) => o.id)].map(
+      (id) => seats?.find((s) => s.playerId === id) ?? { avatar: 0 },
+    ),
+  );
 
   useEffect(() => {
     if (emotes.length === 0) return undefined;
@@ -89,8 +97,9 @@ export function SeatLabels({
 
   return (
     <div className="seat-labels" aria-hidden="true" ref={rootRef}>
-      {view.others.map((o) => {
+      {view.others.map((o, i) => {
         const active = view.activePlayer === o.id;
+        const animal = species[i + 1];
         const emote = emotes.filter((e) => e.player === o.id).slice(-1)[0];
         return (
           <div
@@ -106,6 +115,7 @@ export function SeatLabels({
                 <EmoteIcon id={emote.emote} />
               </span>
             ) : null}
+            {animal ? <SpeciesPortrait id={animal} className="mini" decorative /> : null}
             <span className="seat-name">{resolveName(o.id, names, seats, lang)}</span>
             <span className="seat-count">{o.slots.filter((s) => s === 'hidden').length}</span>
           </div>

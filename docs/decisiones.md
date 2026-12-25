@@ -543,3 +543,25 @@ primer hijo de `mano.*`, así que el punto de agarre del cliente cae en la palma
 `aves_serpiente_qa.py` compara con el FBX y mide alas en T, amplitud, destino de la carta, mesa, apoyo
 y empalme de clips: los tres GLB anteriores fallan y los nuevos pasan. Los otros tres animales siguen
 en `rig_animal.py`; para estos tres ya no se usa. Regenerar: `aves_serpiente_todo.ps1 -Out <carpeta>`.
+
+## D-076 · 2026-12-25 · retratos de perfil sacados de los modelos 3D
+Los retratos de 16×16 dibujados por código no se parecían a los personajes de la mesa. Ahora son
+bustos de los FBX originales, con la misma cámara (tres cuartos, 20°) y las mismas luces, reducidos
+a pixel art. Matiza D-014 solo para los retratos: siguen sin descargarse, pero salen de `assets/`.
+- **Pipeline** (`tools/portraits/`, reproducible): `portrait_render.py` (Blender, un animal por
+  llamada) → `portrait_pixelate.py` (Pillow y numpy, solo herramienta local) → `scene/portrait-data.ts`
+  y la hoja de revisión `retratos.png`. `--check` avisa si lo versionado no coincide.
+- **Color:** paleta cerrada con tonos que el juego ya usa y una subpaleta por animal. Las texturas
+  tienen exposiciones muy distintas: se revelan por animal para que pesen igual sobre fondo oscuro.
+- **Tamaños:** tres rejillas nativas (64 `hero`, 48 normal, 32 `mini`), con los ojos retocados en
+  cada una. `ui/portraits.css` solo permite múltiplos enteros; por eso el podio pasa de 56/80 px a
+  48/96; en móvil apaisado, el selector grande pasa de 80 a 64 y la tira y el podio quedan a 48.
+- **Carga:** los datos van en el bundle (~14 kB gzip) y se pintan en `useLayoutEffect`: sin
+  peticiones ni fotograma vacío. Una sola fuente para la UI y las siluetas del fondo.
+- **Accesibilidad:** `SpeciesPortrait` se anuncia con el nombre del animal; `decorative` lo oculta
+  cuando ese nombre ya está escrito al lado.
+- **Partida:** cada etiqueta de rival lleva su retrato `mini`. En móvil apaisado se oculta: con 5
+  rivales las etiquetas ya se tocan y el personaje está justo encima.
+Sin dependencias nuevas. *Alternativas descartadas:* PNG por animal (decodificación asíncrona: salto
+visible, y el fondo tendría que esperar), una sola rejilla ampliada (a 48 px los píxeles salen
+desiguales), usar los `-rig.glb` (cambian con cada iteración del rig).
