@@ -167,9 +167,9 @@ describe('puntuación: podio', () => {
 });
 
 describe('App', () => {
-  it('el aviso de girar existe en todas las pantallas y el título no lleva cabecera', () => {
+  it('el aviso de girar solo sale en mesa y tutorial (D-077) y el título no lleva cabecera', () => {
     render(<App />);
-    expect(screen.getByText('Gira el dispositivo para jugar en horizontal')).toBeTruthy();
+    expect(screen.queryByText('Gira el dispositivo para jugar en horizontal')).toBeNull();
     expect(document.querySelector('.topbar')).toBeNull();
     act(() => useStore.getState().setScreen('tutorial'));
     expect(screen.getByText('Gira el dispositivo para jugar en horizontal')).toBeTruthy();

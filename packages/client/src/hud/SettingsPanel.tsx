@@ -1,3 +1,4 @@
+import { useEffect, useRef, type KeyboardEvent } from 'react';
 import { useSettings } from '../settings/store.js';
 import { makeT } from '../i18n/index.js';
 import { audio } from '../audio/audio.js';
@@ -5,12 +6,47 @@ import { audio } from '../audio/audio.js';
 /** Alturas internas del render pixel (docs/05 §4.6); 0 = sin pixelar. */
 const PIXEL_HEIGHTS = [270, 360, 540, 720, 0];
 
+const FOCUSABLE = 'button, select, input';
+
 /** Ajustes accesibles siempre (docs/02 §5.4). */
 export function SettingsPanel({ onClose }: { onClose: () => void }): JSX.Element {
   const s = useSettings();
   const t = makeT(s.lang);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  // El foco entra al abrir y vuelve a donde estaba al cerrar.
+  useEffect(() => {
+    const opener = globalThis.document.activeElement;
+    rootRef.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus();
+    return () => {
+      if (opener instanceof HTMLElement) opener.focus();
+    };
+  }, []);
+
+  const onKeyDown = (e: KeyboardEvent): void => {
+    // Los atajos de la mesa (window) no deben oír lo que se teclea en Ajustes.
+    e.nativeEvent.stopPropagation();
+    if (e.key === 'Escape') return onClose();
+    if (e.key !== 'Tab') return;
+    const items = [...(rootRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])];
+    const edge = e.shiftKey ? items[0] : items[items.length - 1];
+    const active = globalThis.document.activeElement;
+    // Tras pulsar el fondo el foco está en la raíz: desde ahí tampoco se sale.
+    if (active !== edge && active !== rootRef.current) return;
+    e.preventDefault();
+    (e.shiftKey ? items[items.length - 1] : items[0])?.focus();
+  };
+
   return (
-    <div className="modal" role="dialog" aria-label={t('settings')}>
+    <div
+      className="modal"
+      role="dialog"
+      aria-modal="true"
+      aria-label={t('settings')}
+      ref={rootRef}
+      tabIndex={-1}
+      onKeyDown={onKeyDown}
+    >
       <div className="modal-body pixel-panel">
         <h3 className="panel-title">{t('settings')}</h3>
         <label>
