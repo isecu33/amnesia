@@ -265,7 +265,7 @@ export function Lobby(): JSX.Element {
                           })
                         }
                       >
-                        <SpeciesPortrait id={id} />
+                        <SpeciesPortrait id={id} decorative={owner === undefined} />
                         <span>{owner !== undefined ? t('animalTaken') : t(SPECIES_NAME[id])}</span>
                         {owner !== undefined ? <small className="owner">{owner}</small> : null}
                       </button>
