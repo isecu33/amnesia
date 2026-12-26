@@ -15,9 +15,9 @@
     "build": "tsc -p tsconfig.build.json"
   },
   "devDependencies": {
-    "@vitest/coverage-v8": "^2.1.8",
+    "@vitest/coverage-v8": "^5.1.2",
     "fast-check": "^3.23.1",
-    "typescript": "^5.7.2",
-    "vitest": "^2.1.8"
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
   }
 }
