@@ -20,7 +20,7 @@
     "cors": "^2.8.5",
     "express": "^4.21.2",
     "pino": "^9.5.0",
-    "zod": "^3.24.1"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@colyseus/testing": "^0.15.0",
