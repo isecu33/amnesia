@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # La versión de pnpm sale de `packageManager` en package.json (indicarla aquí también hace fallar la acción).
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -46,7 +46,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # La versión de pnpm sale de `packageManager` en package.json (indicarla aquí también hace fallar la acción).
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: pnpm }
       - run: pnpm install --frozen-lockfile
@@ -63,7 +63,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # La versión de pnpm sale de `packageManager` en package.json (indicarla aquí también hace fallar la acción).
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: pnpm }
       - run: pnpm install --frozen-lockfile
